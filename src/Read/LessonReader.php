@@ -1,0 +1,192 @@
+<?php
+declare(strict_types=1);
+
+namespace Turgor\LMS\Read;
+
+if (! defined('ABSPATH')) {
+    exit;
+}
+
+use Turgor\LMS\Render\LessonVideoTag;
+use Turgor\LMS\Schema\Tables;
+
+/**
+ * One lesson's rendered body, from our own code.
+ *
+ * WHY THE SOURCE IS ELEMENTOR AND NOT post_content
+ *
+ * The legacy learned this the expensive way and wrote it down: post_content was
+ * confirmed, by comparing against View Source on the live site, to be MISSING
+ * the .tg-card wrapper divs the real page has. Elementor's source of truth is
+ * _elementor_data and post_content is a mirror of it that can go stale. The
+ * survey put numbers on that - 82 of 219 lessons are Elementor documents, and
+ * every one of them also carries post_content, so reading the wrong column
+ * would return something that looks plausible and is wrong.
+ *
+ * Elementor is not being removed, so calling its renderer is not a dependency
+ * worth avoiding. What is being removed is the dependency on lb-app-api.php,
+ * which is in no repository and is edited over cPanel.
+ *
+ * WHAT HAPPENS WITHOUT ELEMENTOR
+ *
+ * post_content, exactly as the legacy falls back. For the 137 lessons that are
+ * not Elementor documents that is the only source there ever was.
+ *
+ * THE H5P CONTRACT, WHICH IS THE EASIEST THING HERE TO BREAK SILENTLY
+ *
+ * The app scans the returned HTML for `action=h5p_embed...id=N`, downloads
+ * those decks and renders them as a native carousel, then strips the iframes
+ * out of the WebView. Two different inputs have to end up in that one shape:
+ *
+ *   a literal [h5p id="19"]      lessons that pasted the shortcode as text.
+ *                                107 of 219 lessons on this site.
+ *   Elementor's own rendering    its shortcode widget renders H5P into
+ *                                <div class="elementor-shortcode"> with a
+ *                                data-content-id, so the literal never appears
+ *                                and a check for the shortcode alone misses it
+ *                                entirely.
+ *
+ * Miss either and the carousel is empty on a lesson that otherwise looks
+ * completely fine, which is a failure nobody reports because nothing is
+ * visibly broken.
+ */
+final class LessonReader
+{
+    /**
+     * @return array<string, mixed>|null Null when the lesson does not exist.
+     */
+    public static function detail(int $lessonId): ?array
+    {
+        $post = get_post($lessonId);
+
+        if (! $post instanceof \WP_Post) {
+            return null;
+        }
+
+        // A [turgee_video n="2"] tag becomes the placeholder the app draws
+        // its own player over - see Render\LessonVideoTag.
+        $raw = LessonVideoTag::forApp(static fn (): string => self::source($lessonId, $post));
+
+        [$raw, $hasH5p] = self::normaliseH5p($raw);
+
+        $videos = LessonVideoReader::forStudent($lessonId);
+
+        $raw  = LessonHtml::stripDocumentWrappers($raw);
+        $raw  = LessonHtml::scopeChapterStyles($raw);
+        $html = LessonHtml::sortHeadings(LessonHtml::autop($raw));
+
+        return [
+            'id'          => $lessonId,
+            'title'       => (string) get_the_title($lessonId),
+            'content'     => $html,
+            'content_css' => LessonChrome::css(),
+            'has_h5p'     => $hasH5p,
+            'view_url'    => get_permalink($lessonId),
+
+            // The lesson's videos, each placed in `content` by a
+            // <div class="lb-video-slot" data-lb-video="n">, or above the
+            // lesson when it has none. Safe to include here only because
+            // this method's one caller, LessonDetail, sits behind a
+            // permission callback that has already checked the reader may
+            // open the lesson - see LessonVideoReader::forStudent().
+            'videos'      => $videos,
+
+            // The first of them, for an app build from before a lesson
+            // could have more than one.
+            'video'       => $videos[0] ?? null,
+        ];
+    }
+
+    /**
+     * Records that this student opened this lesson.
+     *
+     * The legacy calls learndash_activity_start_lesson() here, which is the
+     * ONLY place a "last touched" signal is produced on this site - and it
+     * writes it into LearnDash, where it dies with the plugin.
+     *
+     * That is also the gap behind a divergence already noted on the dashboard:
+     * the legacy's "continue learning" tile reads MAX(activity_updated) across
+     * any activity, while turgee_course_progress_cache.last_accessed_at is derived
+     * from completions only. So a student who opened a lesson and did not
+     * finish it looks untouched to us and recently-active to LearnDash.
+     *
+     * Writing our own closes that without needing LearnDash. Deliberately does
+     * NOT touch the progress figures beside it - opening a lesson is not
+     * progress, and a cache row is created if absent precisely so a student's
+     * first-ever lesson still registers.
+     */
+    public static function recordAccess(int $userId, int $courseId): void
+    {
+        global $wpdb;
+
+        if ($userId <= 0 || $courseId <= 0) {
+            return;
+        }
+
+        $wpdb->query($wpdb->prepare(
+            'INSERT INTO %i (user_id, course_id, last_accessed_at)
+             VALUES (%d, %d, %s)
+             ON DUPLICATE KEY UPDATE last_accessed_at = VALUES(last_accessed_at)',
+            Tables::progressCache(),
+            $userId,
+            $courseId,
+            gmdate('Y-m-d H:i:s')
+        ));
+    }
+
+    private static function source(int $lessonId, \WP_Post $post): string
+    {
+        if (! class_exists('\Elementor\Plugin')) {
+            return (string) $post->post_content;
+        }
+
+        $document = \Elementor\Plugin::$instance->documents->get($lessonId);
+
+        if ($document === false || $document === null || ! $document->is_built_with_elementor()) {
+            return (string) $post->post_content;
+        }
+
+        return (string) \Elementor\Plugin::$instance->frontend->get_builder_content_for_display($lessonId);
+    }
+
+    /**
+     * Both H5P shapes, into the one the app can find.
+     *
+     * @return array{0:string, 1:bool}
+     */
+    private static function normaliseH5p(string $content): array
+    {
+        $hasH5p = false;
+
+        if (has_shortcode($content, 'h5p')) {
+            $hasH5p  = true;
+            $content = (string) preg_replace_callback(
+                '/\[h5p\s+id="?(\d+)"?\]/i',
+                static fn (array $m): string => self::embed((int) $m[1]),
+                $content
+            );
+        }
+
+        if (preg_match('/data-content-id="(\d+)"/', $content) === 1) {
+            $hasH5p  = true;
+            $content = (string) preg_replace_callback(
+                '/<div class="elementor-shortcode">\s*<div class="h5p-iframe-wrapper">.*?data-content-id="(\d+)".*?<\/div>\s*<\/div>/is',
+                static fn (array $m): string => self::embed((int) $m[1]),
+                $content
+            );
+        }
+
+        return [$content, $hasH5p];
+    }
+
+    private static function embed(int $contentId): string
+    {
+        $url = add_query_arg(
+            ['action' => 'h5p_embed', 'id' => $contentId],
+            admin_url('admin-ajax.php')
+        );
+
+        return '<div style="width:100%; margin:20px 0;"><iframe src="' . esc_url($url)
+            . '" width="100%" height="450" frameborder="0" allowfullscreen="allowfullscreen"></iframe></div>';
+    }
+}

@@ -1,0 +1,106 @@
+/**
+ * Same card language as settings.css - tokens come from admin.css, which
+ * this sheet declares as its enqueue dependency. See admin.css's own
+ * docblock for why they live in one file rather than being redeclared
+ * here.
+ */
+.tg-quiz-settings {
+	max-width: 52rem;
+}
+
+.tg-quiz-settings .tg-settings__card {
+	margin: 0;
+	padding: 1.5rem 1.6rem;
+	border: 1px solid var(--tg-border);
+	border-radius: var(--tg-radius-lg);
+	background: var(--tg-surface);
+	box-shadow: var(--tg-shadow);
+}
+
+.tg-quiz-settings .tg-settings__card h2 {
+	display: flex;
+	align-items: center;
+	gap: 0.7rem;
+	margin: 0 0 0.6em;
+	color: var(--tg-text);
+	font-size: 1.05rem;
+	font-weight: 650;
+	letter-spacing: -0.006em;
+}
+
+/* The icon badge - see settings.css's own docblock for why a flat glyph
+   alone reads as unfinished. */
+.tg-quiz-settings .tg-settings__card h2 svg {
+	box-sizing: content-box;
+	display: inline-flex;
+	flex-shrink: 0;
+	width: 18px;
+	height: 18px;
+	padding: 0.5em;
+	border-radius: var(--tg-radius);
+	background: var(--tg-accent-soft);
+	color: var(--tg-accent);
+}
+
+.tg-quiz-settings .tg-settings__card .description {
+	max-width: 36rem;
+	margin: 0 0 1.5em;
+	color: var(--tg-dim);
+	line-height: 1.6;
+}
+
+.tg-quiz-settings__grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(14rem, 1fr));
+	gap: 1.5em;
+	margin-bottom: 0.5em;
+}
+
+.tg-quiz-settings__field {
+	padding: 1em 1.1em;
+	border: 1px solid var(--tg-border-soft);
+	border-radius: var(--tg-radius);
+	background: var(--tg-sunk);
+}
+
+.tg-quiz-settings__field label {
+	display: block;
+	margin-bottom: 0.5em;
+	color: var(--tg-text);
+	font-weight: 600;
+}
+
+.tg-quiz-settings__input {
+	display: flex;
+	align-items: center;
+	gap: 0.5em;
+}
+
+.tg-quiz-settings__input input {
+	width: 7em;
+	padding: 0.4em 0.6em;
+	border: 1px solid var(--tg-border);
+	border-radius: 6px;
+}
+
+.tg-quiz-settings__input input:focus {
+	border-color: var(--tg-accent);
+	outline: 2px solid var(--tg-accent-soft);
+	outline-offset: 1px;
+}
+
+.tg-quiz-settings__input span {
+	color: var(--tg-dim);
+	font-size: 0.9em;
+}
+
+.tg-quiz-settings__field .description {
+	margin: 0.5em 0 0;
+	font-size: 0.85em;
+}
+
+@media (max-width: 600px) {
+	.tg-quiz-settings__grid {
+		grid-template-columns: 1fr;
+	}
+}

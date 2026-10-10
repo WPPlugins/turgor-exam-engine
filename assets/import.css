@@ -1,0 +1,451 @@
+/**
+ * The migration screen.
+ *
+ * The Tools page next door is a diagnostic console - thirty-five buttons and
+ * monospaced walls of text - and that is the right shape for a console. This
+ * is the other thing: one decision at a time, the cost stated before the
+ * button, and a bar that ends.
+ *
+ * TOKENS COME FROM admin.css, declared as this sheet's enqueue dependency.
+ * This file used to open by declaring its own --tg-line/--tg-dim/--tg-good
+ * and then hardcode wp-admin's greys and blues throughout "so it reads as
+ * part of WordPress" - which stopped being true the moment the plugin got a
+ * palette of its own, and stopped being possible when that palette went
+ * dark. --tg-line and --tg-stop are kept as aliases onto the shared tokens
+ * rather than renamed across three hundred lines of selectors.
+ */
+
+.tg-import {
+	--tg-line: var(--tg-border);
+	--tg-stop: var(--tg-bad);
+
+	max-width: 68rem;
+}
+
+/* --------------------------------------------------------------- the steps */
+
+/*
+ * A horizontal tracker on desktop, a vertical list once it would otherwise
+ * squeeze five labels into too little width. Every step's colour is one of
+ * the three states already used elsewhere on this page (done/current/
+ * upcoming) rather than a fourth palette introduced just for this.
+ */
+.tg-steps {
+	display: flex;
+	margin: 0 0 2em;
+	padding: 0;
+	list-style: none;
+}
+
+.tg-steps__step {
+	position: relative;
+	flex: 1;
+	text-align: center;
+}
+
+.tg-steps__step::before {
+	content: "";
+	position: absolute;
+	top: 0.9em;
+	left: -50%;
+	z-index: 0;
+	width: 100%;
+	height: 2px;
+	background: var(--tg-line);
+}
+
+.tg-steps__step:first-child::before {
+	content: none;
+}
+
+.tg-steps__step.is-done::before {
+	background: var(--tg-good);
+}
+
+.tg-steps__marker {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.8em;
+	height: 1.8em;
+	border: 2px solid var(--tg-line);
+	border-radius: 50%;
+	background: var(--tg-surface);
+	color: var(--tg-dim);
+	font-weight: 600;
+	font-size: 0.9em;
+}
+
+.tg-steps__step.is-done .tg-steps__marker {
+	border-color: var(--tg-good);
+	background: var(--tg-good);
+	color: #fff;
+}
+
+.tg-steps__step.is-current .tg-steps__marker {
+	border-color: var(--tg-accent);
+	color: var(--tg-accent);
+	box-shadow: 0 0 0 4px var(--tg-accent-soft);
+}
+
+.tg-steps__label {
+	display: block;
+	margin-top: 0.5em;
+	color: var(--tg-dim);
+	font-size: 0.85em;
+}
+
+.tg-steps__step.is-current .tg-steps__label {
+	color: var(--tg-text);
+	font-weight: 600;
+}
+
+@media (max-width: 46rem) {
+	.tg-steps {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.75em;
+	}
+
+	.tg-steps__step {
+		display: flex;
+		align-items: center;
+		gap: 0.6em;
+		text-align: left;
+	}
+
+	.tg-steps__step::before {
+		content: none;
+	}
+
+	.tg-steps__label {
+		margin-top: 0;
+	}
+}
+
+/* ------------------------------------------------------------- the verdict */
+
+/*
+ * FIRST, AND BIG. A migration screen that opens with counts is one somebody
+ * skims before pressing the button anyway; the sentence that says whether to
+ * press it has to arrive before the numbers do.
+ */
+.tg-verdict {
+	margin: 1.5em 0 1em;
+	padding: 1em 1.25em;
+	border-left: 4px solid var(--tg-dim);
+	border-radius: 3px;
+	background: var(--tg-surface);
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+
+.tg-verdict p {
+	margin: 0;
+	font-size: 1.15em;
+	font-weight: 600;
+}
+
+.tg-verdict--good {
+	border-left-color: var(--tg-good);
+}
+
+.tg-verdict--warn {
+	border-left-color: var(--tg-warn);
+}
+
+.tg-verdict--stop {
+	border-left-color: var(--tg-stop);
+}
+
+/* --------------------------------------------------------------- the facts */
+
+.tg-facts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5em 2.5em;
+	margin: 0 0 1.5em;
+	padding: 0;
+	list-style: none;
+}
+
+.tg-facts li {
+	margin: 0;
+}
+
+.tg-facts span {
+	display: block;
+	color: var(--tg-dim);
+	font-size: 0.85em;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+/* --------------------------------------------------------------- the cards */
+
+.tg-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+	gap: 1em;
+	margin-bottom: 2em;
+}
+
+.tg-import .tg-card {
+	padding: 1em 1.25em;
+	border: 1px solid var(--tg-line);
+	border-top: 3px solid var(--tg-dim);
+	border-radius: 3px;
+	background: var(--tg-surface);
+}
+
+.tg-import .tg-card--warn {
+	border-top-color: var(--tg-warn);
+}
+
+.tg-import .tg-card--stop {
+	border-top-color: var(--tg-stop);
+}
+
+.tg-import .tg-card h3 {
+	margin: 0 0 0.4em;
+	font-size: 1em;
+}
+
+.tg-import .tg-card p {
+	margin: 0;
+	color: var(--tg-dim);
+}
+
+.tg-count {
+	display: inline-block;
+	margin-left: 0.35em;
+	padding: 0.05em 0.5em;
+	border-radius: 10px;
+	background: var(--tg-sunk);
+	font-size: 0.85em;
+}
+
+/* ------------------------------------------------------------- the columns */
+
+/*
+ * SIDE BY SIDE, and that is the point. A page that lists everything it brings
+ * and then, much further down, everything it does not, is a page where the
+ * second list is read by nobody.
+ */
+.tg-columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+	gap: 2em;
+	margin-bottom: 2em;
+}
+
+.tg-table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.tg-table th,
+.tg-table td {
+	padding: 0.45em 0.5em;
+	border-bottom: 1px solid var(--tg-border-soft);
+	text-align: left;
+	font-weight: 400;
+}
+
+.tg-table td {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+}
+
+.tg-table--muted th,
+.tg-table--muted td {
+	color: var(--tg-dim);
+}
+
+/* -------------------------------------------------------------- the runner */
+
+.tg-runner {
+	padding: 1.5em;
+	border: 1px solid var(--tg-line);
+	border-radius: 3px;
+	background: var(--tg-surface);
+}
+
+.tg-runner__note {
+	margin: 0.75em 0 0;
+	color: var(--tg-dim);
+}
+
+.tg-progress[hidden],
+.tg-done[hidden] {
+	display: none;
+}
+
+.tg-progress {
+	margin-top: 1.5em;
+}
+
+.tg-progress__bar {
+	height: 10px;
+	border-radius: 5px;
+	background: var(--tg-sunk);
+	overflow: hidden;
+}
+
+.tg-progress__bar span {
+	display: block;
+	height: 100%;
+	background: var(--tg-accent);
+	/* Eased, because a bar that jumps between batches reads as broken even
+	   when it is simply fast. */
+	transition: width 0.3s ease;
+}
+
+.tg-progress__stage {
+	margin: 0.6em 0 0;
+	font-weight: 600;
+}
+
+.tg-log {
+	max-height: 16em;
+	margin: 0.5em 0 0;
+	padding: 0 0 0 1.4em;
+	overflow-y: auto;
+	color: var(--tg-dim);
+	font-size: 0.92em;
+}
+
+.tg-log li {
+	margin: 0.15em 0;
+}
+
+.tg-log .is-warn {
+	color: var(--tg-warn);
+}
+
+.tg-log .is-error {
+	color: var(--tg-stop);
+	font-weight: 600;
+}
+
+.tg-done {
+	margin-top: 1.5em;
+	padding-top: 1.25em;
+	border-top: 1px solid var(--tg-line);
+}
+
+.tg-done h2 {
+	margin-top: 0;
+}
+
+.tg-deactivate {
+	padding: 1em;
+	border: 1px solid var(--tg-line);
+	border-radius: 3px;
+	background: var(--tg-sunk);
+}
+
+.tg-deactivate p:first-child {
+	margin-top: 0;
+	font-weight: 600;
+}
+
+.tg-deactivate-list {
+	margin: 0.5em 0 1em 1.5em;
+	list-style: disc;
+}
+
+/* -------------------------------------------------------- post-import steps */
+
+.tg-runner__already {
+	margin: 0 0 1em;
+	padding: 0.6em 0.9em;
+	border-radius: 3px;
+	background: var(--tg-accent-soft);
+	color: var(--tg-text);
+}
+
+.tg-go-live {
+	margin: 1.5em 0 0;
+	padding: 1.25em;
+	border: 1px solid var(--tg-line);
+	border-radius: 3px;
+	background: var(--tg-sunk);
+}
+
+.tg-go-live h3 {
+	margin-top: 0;
+}
+
+.tg-go-live__status {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5em;
+	margin: 0;
+	padding: 0.5em 0.9em;
+	border-radius: 3px;
+	background: var(--tg-good-soft);
+	color: var(--tg-good);
+	font-weight: 600;
+}
+
+.tg-go-live__status::before {
+	content: "\2713";
+}
+
+.tg-go-live__advanced {
+	margin-top: 1em;
+}
+
+.tg-go-live__advanced summary {
+	color: var(--tg-accent);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.tg-go-live__advanced > div {
+	margin-top: 1em;
+	padding-top: 1em;
+	border-top: 1px solid var(--tg-line);
+}
+
+/* ---------------------------------------------------- tools & verification */
+
+/*
+ * The diagnostic console's entry point, at the foot of the page it
+ * diagnoses - see ImportPage::renderToolsPanel() for why it lives here
+ * rather than in the plugin's own menu. Bordered, unlike the two
+ * disclosures inside the Go-live card: those sit INSIDE a card that
+ * already frames them, and this one stands alone at the end of the page.
+ */
+.tg-tools-panel {
+	margin: 2.5em 0 1em;
+	padding: 1em 1.25em;
+	border: 1px solid var(--tg-line);
+	border-radius: var(--tg-radius);
+	background: var(--tg-sunk);
+}
+
+.tg-tools-panel summary {
+	color: var(--tg-accent);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.tg-tools-panel summary:hover {
+	text-decoration: underline;
+}
+
+.tg-tools-panel > div {
+	margin-top: 1em;
+	padding-top: 1em;
+	border-top: 1px solid var(--tg-line);
+}
+
+.tg-tools-panel p {
+	max-width: 62ch;
+	margin: 0 0 1em;
+	color: var(--tg-dim);
+}

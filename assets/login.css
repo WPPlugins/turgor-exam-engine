@@ -1,0 +1,53 @@
+/*
+ * `[turgee_login]` - sign in, lost password, and reset password screens.
+ *
+ * SAME RULE AS course-page.css: inherits the theme's own type; the only
+ * declared colours are semantic (success/error) rather than a brand palette,
+ * because a notice needs to read as good or bad news on any theme.
+ */
+
+.tg-login form p {
+    margin: 0 0 1em;
+}
+
+.tg-login label {
+    display: block;
+    margin-bottom: 0.35em;
+    font-weight: 600;
+}
+
+.tg-login input[type="text"],
+.tg-login input[type="password"],
+.tg-login input[type="email"] {
+    width: 100%;
+    max-width: 24rem;
+    box-sizing: border-box;
+}
+
+.tg-login__lost {
+    margin-top: 0.5em;
+    font-size: 0.9em;
+}
+
+.tg-login__notice {
+    padding: 0.75em 1em;
+    margin: 0 0 1em;
+    border-radius: 6px;
+    border: 1px solid transparent;
+}
+
+.tg-login__notice p {
+    margin: 0;
+}
+
+.tg-login__notice--success {
+    color: #0a7c33;
+    background: color-mix(in srgb, #0a7c33 12%, transparent);
+    border-color: color-mix(in srgb, #0a7c33 30%, transparent);
+}
+
+.tg-login__notice--error {
+    color: #b32d2e;
+    background: color-mix(in srgb, #b32d2e 12%, transparent);
+    border-color: color-mix(in srgb, #b32d2e 30%, transparent);
+}

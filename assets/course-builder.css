@@ -1,0 +1,931 @@
+/**
+ * Course builder metabox.
+ *
+ * wp-admin has a house style and this borrows it rather than inventing one -
+ * the same greys and borders as a list table, so the builder reads as part of
+ * the editor instead of as a plugin bolted into it.
+ */
+
+.tg-builder__steps {
+	margin: 0 0 1em;
+	padding: 0;
+	list-style: none;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+}
+
+.tg-builder__steps:empty {
+	display: none;
+}
+
+.tg-builder__step {
+	display: flex;
+	align-items: center;
+	gap: 0.75em;
+	margin: 0;
+	padding: 0.6em 0.75em;
+	background: #fff;
+	border-bottom: 1px solid #f0f0f1;
+}
+
+.tg-builder__step:last-child {
+	border-bottom: 0;
+}
+
+.tg-builder__step:nth-child(even) {
+	background: #f6f7f7;
+}
+
+/*
+ * The drag handle is a hint, not the control - the whole row is draggable, so
+ * an editor who grabs the title still gets what they expected. It is
+ * aria-hidden because it says nothing a screen reader can act on; reordering
+ * without a pointer is done by editing the list and saving, which the form
+ * supports on its own.
+ */
+.tg-builder__handle {
+	color: #a7aaad;
+	cursor: grab;
+	letter-spacing: -0.25em;
+	user-select: none;
+}
+
+.tg-builder__step.is-dragging {
+	opacity: 0.5;
+	background: #eef4ec;
+}
+
+.tg-builder__name {
+	/* min-width:0 so a long lesson title wraps rather than pushing Remove off
+	   the end of the row. */
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+/*
+ * "2 topics, 1 quiz" - the question an editor has when adding a lesson is
+ * whether its assessment came with it.
+ */
+.tg-builder__meta {
+	display: block;
+	color: #646970;
+	font-size: 0.9em;
+}
+
+.tg-builder__remove {
+	flex: 0 0 auto;
+	color: #b32d2e;
+}
+
+.tg-builder__remove:hover,
+.tg-builder__remove:focus {
+	color: #8a2424;
+}
+
+.tg-builder__add {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5em;
+}
+
+.tg-builder__add select {
+	/* The site has 194 lessons and the titles are long. Without a max-width
+	   the select stretches the metabox past the editor column. */
+	max-width: 100%;
+}
+
+/* ---------------------------------------------------------------
+   Course builder: the tree
+   --------------------------------------------------------------- */
+
+/*
+ * ONE FLAT LIST, INDENTED BY A CUSTOM PROPERTY.
+ *
+ * Real nesting - an <ol> inside each <li> - would make a drag a reparent
+ * rather than a move, and the depth is already on the row because the form has
+ * to post it. So --tg-depth does the indenting and the DOM stays flat.
+ *
+ * WHAT THIS IS MEASURED AGAINST
+ *
+ * LearnDash's builder, which is the thing it has to beat rather than match. It
+ * gets a lot right and those parts are copied on purpose: a banded section
+ * heading, a round letter badge per step, a child count on the lesson, and
+ * collapse. What it does not do is offered here - a breakdown by type instead
+ * of one step total, a filter for long courses, reordering that works from the
+ * keyboard, and a warning when a lesson is shared with another course.
+ */
+
+.tg-builder {
+	--tg-indent: 26px;
+	--tg-line: #dcdcde;
+	--tg-ink: #1d2327;
+	--tg-dim: #646970;
+	--tg-accent: #1c3b2a;
+}
+
+/* --------------------------------------------------------- the header bar */
+
+.tg-builder__head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75em;
+	align-items: center;
+	justify-content: space-between;
+	margin: 0 0 0.75em;
+}
+
+.tg-builder__tally {
+	font-weight: 600;
+	color: var(--tg-ink);
+}
+
+.tg-builder__tools {
+	display: flex;
+	gap: 0.5em;
+	align-items: center;
+}
+
+.tg-builder__filter {
+	min-width: 16em;
+}
+
+/*
+ * A row filtered out is hidden, not removed: its inputs still post, so
+ * searching cannot change what saves. That is not a detail - a filter that
+ * dropped rows from the form would delete half a course the moment somebody
+ * typed in it and hit Update.
+ */
+.tg-row.is-filtered {
+	display: none;
+}
+
+/* -------------------------------------------------------------- the tree */
+
+.tg-builder__tree {
+	margin: 0 0 1em;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--tg-line);
+	border-radius: 6px;
+	background: #fff;
+	overflow: hidden;
+}
+
+.tg-builder__tree:empty {
+	display: none;
+}
+
+.tg-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 0.55em;
+	margin: 0;
+	min-height: 44px;
+	padding: 0.35em 0.75em 0.35em calc(0.75em + var(--tg-depth, 0) * var(--tg-indent));
+	border-top: 1px solid #f0f0f1;
+	background: #fff;
+}
+
+.tg-row:first-child {
+	border-top: 0;
+}
+
+.tg-row:hover {
+	background: #f6f7f7;
+}
+
+/*
+ * THE INDENT GUIDE. Without a line, four depths of padding read as four
+ * arbitrary left margins - the eye cannot tell whether a quiz belongs to the
+ * topic above it or to the lesson above that, and those are different rows in
+ * the database.
+ */
+.tg-row[data-depth="1"]::before,
+.tg-row[data-depth="2"]::before,
+.tg-row[data-depth="3"]::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: calc(0.75em + (var(--tg-depth) - 1) * var(--tg-indent) + 8px);
+	border-left: 1px solid #e0e0e1;
+}
+
+.tg-row.is-hidden {
+	display: none;
+}
+
+.tg-row.is-dragging {
+	opacity: 0.45;
+}
+
+/* ------------------------------------------------------------- a section */
+
+/*
+ * A SECTION IS A HEADING, SO IT LOOKS LIKE ONE.
+ *
+ * The complaint that started this was that it was not evident whether a row
+ * was a quiz or a lesson. Indentation alone cannot answer it - a topic and a
+ * lesson-level quiz sit at the same depth - so the type is stated three ways:
+ * a coloured letter badge, a band on sections, and a title attribute for the
+ * pointer.
+ */
+.tg-row--section {
+	background: #f0f0f1;
+	border-top: 1px solid var(--tg-line);
+	padding-top: 0.5em;
+	padding-bottom: 0.5em;
+}
+
+.tg-row--section:hover {
+	background: #eaeaec;
+}
+
+.tg-row__section-title {
+	width: 100%;
+	max-width: 32em;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------- grip, toggle */
+
+.tg-row__grip {
+	flex: 0 0 auto;
+	width: 10px;
+	height: 16px;
+	cursor: grab;
+	/* Six dots, drawn rather than typed: the ⋮⋮ character pair renders at wildly
+	   different widths across the fonts wp-admin falls back to. */
+	background-image: radial-gradient(#c3c4c7 1px, transparent 1px);
+	background-size: 5px 5px;
+	background-position: 0 2px;
+}
+
+.tg-row__toggle {
+	flex: 0 0 auto;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+	color: var(--tg-dim);
+}
+
+.tg-row__toggle::before {
+	content: "";
+	display: block;
+	width: 6px;
+	height: 6px;
+	margin: 0 auto;
+	border-right: 2px solid currentColor;
+	border-bottom: 2px solid currentColor;
+	transform: rotate(45deg);
+	transition: transform 0.12s ease;
+}
+
+.tg-row.is-collapsed .tg-row__toggle::before {
+	transform: rotate(-45deg);
+}
+
+/* A lesson with nothing under it keeps the space so the titles stay aligned. */
+.tg-row[data-children="0"] .tg-row__toggle {
+	visibility: hidden;
+}
+
+/* --------------------------------------------------------------- the badge */
+
+.tg-row__badge {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	font-size: 11px;
+	font-weight: 700;
+	color: #fff;
+	background: var(--tg-dim);
+}
+
+.tg-row--lesson .tg-row__badge {
+	background: #1c3b2a;
+}
+
+.tg-row--topic .tg-row__badge {
+	background: #3582c4;
+}
+
+.tg-row--quiz .tg-row__badge {
+	background: #997404;
+}
+
+.tg-row--section .tg-row__badge {
+	background: #50575e;
+}
+
+/* ---------------------------------------------------------------- the name */
+
+.tg-row__main {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.4em 0.6em;
+}
+
+.tg-row__title {
+	color: var(--tg-ink);
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.tg-row__title:hover,
+.tg-row__title:focus {
+	color: var(--tg-accent);
+	text-decoration: underline;
+}
+
+.tg-row__title--missing {
+	color: #b32d2e;
+}
+
+.tg-row__count {
+	color: var(--tg-dim);
+	font-size: 0.85em;
+}
+
+.tg-row__status {
+	padding: 0.05em 0.45em;
+	border: 1px solid var(--tg-line);
+	border-radius: 9px;
+	background: #f6f7f7;
+	color: var(--tg-dim);
+	font-size: 0.75em;
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+}
+
+/*
+ * "Also in <course> - its topics and quizzes are shared."
+ *
+ * turgee_lesson_structure has no course column, so editing a shared lesson's
+ * topics here changes the other course too. That is inherent to the schema,
+ * LearnDash does not mention it at all, and the only honest thing to do is put
+ * it on the row.
+ */
+.tg-row__warning {
+	flex: 1 0 100%;
+	color: #8a6116;
+	font-size: 0.85em;
+}
+
+.tg-row__sample {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3em;
+	flex: 0 0 auto;
+	font-size: 0.85em;
+	color: var(--tg-dim);
+	white-space: nowrap;
+}
+
+.tg-row__sample-mode {
+	flex: 0 0 auto;
+	font-size: 0.85em;
+}
+
+/* ------------------------------------------------------------- the actions */
+
+.tg-row__actions {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: 0.15em;
+}
+
+/*
+ * Revealed on hover, and ALWAYS on keyboard focus - :focus-within is what
+ * makes that work, and without it tabbing through the row moves focus to
+ * buttons nobody can see.
+ *
+ * Guarded by (hover: hover) so a touch screen, which has no hover and cannot
+ * reveal them, simply shows them all the time.
+ */
+@media (hover: hover) {
+	/*
+	 * The move and remove icons only. The "+ Topic" / "+ Quiz" / "+ Lesson"
+	 * buttons stay visible: they are how something is put INSIDE a row, and
+	 * hidden until hover nobody found them.
+	 */
+	.tg-row__act:not(.tg-row__act--add) {
+		opacity: 0;
+		transition: opacity 0.12s ease;
+	}
+
+	.tg-row:hover .tg-row__act,
+	.tg-row:focus-within .tg-row__act {
+		opacity: 1;
+	}
+}
+
+.tg-row__act {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2em;
+	min-width: 26px;
+	height: 26px;
+	padding: 0 0.4em;
+	border: 1px solid transparent;
+	border-radius: 3px;
+	background: transparent;
+	color: var(--tg-dim);
+	font-size: 12px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.tg-row__act:hover,
+.tg-row__act:focus {
+	border-color: var(--tg-line);
+	background: #fff;
+	color: var(--tg-ink);
+}
+
+.tg-row__act--add {
+	color: var(--tg-accent);
+}
+
+.tg-row__act--danger {
+	font-size: 16px;
+}
+
+.tg-row__act--danger:hover,
+.tg-row__act--danger:focus {
+	border-color: #b32d2e;
+	color: #b32d2e;
+}
+
+/* ------------------------------------------------------------- the footer */
+
+.tg-builder__empty {
+	margin: 0 0 1em;
+	padding: 1.25em;
+	border: 1px dashed #c3c4c7;
+	border-radius: 6px;
+	color: var(--tg-dim);
+	text-align: center;
+}
+
+.tg-builder__empty[hidden] {
+	display: none;
+}
+
+.tg-builder__note {
+	margin: 0 0 0.5em;
+	padding: 0.6em 0.75em;
+	border-left: 4px solid #dba617;
+	background: #fcf9e8;
+	color: var(--tg-dim);
+}
+
+.tg-builder__sample-all {
+	margin: 0 0 1em;
+	padding: 0.6em 0.75em;
+	border: 1px dashed #c3c4c7;
+	border-radius: 6px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.6em;
+}
+
+/* ---------------------------------------------------------------
+   Quiz builder: the question type, and the search results
+   --------------------------------------------------------------- */
+
+/*
+ * Shared stylesheet, because a course row and a question row are the same
+ * control - a handle, a name, a Remove. What is only in the quiz builder is
+ * the type warning and the search results below.
+ */
+
+.tg-builder__type {
+	display: block;
+	font-size: 0.85em;
+	color: #646970;
+}
+
+/*
+ * THE WARNING THAT SAVES A SUPPORT TICKET.
+ *
+ * One question this engine cannot mark refuses the WHOLE quiz to students -
+ * deliberately, because the alternative is a silent zero on a question nobody
+ * marked. From the editor that looks like a quiz that will not open with
+ * nothing saying why, so it is said here, in red, while somebody is choosing.
+ */
+.tg-builder__type.is-unmarkable {
+	color: #b32d2e;
+	font-weight: 600;
+}
+
+.tg-builder__results {
+	margin-top: 0.75em;
+}
+
+.tg-builder__results p {
+	margin: 0.5em 0;
+	color: #646970;
+}
+
+.tg-builder__found {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	max-height: 22em;
+	overflow-y: auto;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+}
+
+.tg-builder__found li {
+	display: flex;
+	align-items: center;
+	gap: 0.75em;
+	margin: 0;
+	padding: 0.6em 0.75em;
+	border-bottom: 1px solid #f0f0f1;
+}
+
+.tg-builder__found li:last-child {
+	border-bottom: 0;
+}
+
+.tg-builder__found .tg-builder__name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+/* ---------------------------------------------------------------
+   Course builder: the library in the sidebar
+   --------------------------------------------------------------- */
+
+/*
+ * LearnDash's sidebar is one box per type - Lessons, Topics, Quizzes - each
+ * with its own search and its own list, which pushes Publish off the bottom of
+ * a screen that already has six metaboxes on it. This is one box with three
+ * tabs, in the space of the smallest of theirs.
+ */
+
+.tg-side {
+	font-size: 13px;
+}
+
+.tg-side__target {
+	margin: 0 0 0.6em;
+	padding: 0.4em 0.6em;
+	border-radius: 3px;
+	background: #eef4ec;
+	border: 1px solid #c5d9ed;
+	overflow-wrap: anywhere;
+}
+
+.tg-side__target-label {
+	color: #646970;
+}
+
+.tg-side__tabs {
+	display: flex;
+	gap: 0.25em;
+	margin-bottom: 0.5em;
+	border-bottom: 1px solid #dcdcde;
+}
+
+.tg-side__tab {
+	padding: 0.4em 0.6em;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: transparent;
+	color: #646970;
+	cursor: pointer;
+	font-size: 13px;
+	text-transform: capitalize;
+}
+
+.tg-side__tab:hover {
+	color: #122b1d;
+}
+
+.tg-side__tab[aria-selected="true"] {
+	border-bottom-color: #1c3b2a;
+	color: #1d2327;
+	font-weight: 600;
+}
+
+.tg-side__search {
+	width: 100%;
+	margin-bottom: 0.5em;
+}
+
+.tg-side__list {
+	margin: 0 0 0.6em;
+	padding: 0;
+	list-style: none;
+	/* Tall enough to browse, short enough that Publish stays on screen. */
+	max-height: 20em;
+	overflow-y: auto;
+	border: 1px solid #dcdcde;
+	border-radius: 3px;
+	background: #fff;
+}
+
+.tg-side__list[hidden] {
+	display: none;
+}
+
+.tg-side__item {
+	display: flex;
+	align-items: baseline;
+	gap: 0.4em;
+	margin: 0;
+	padding: 0.3em 0.5em;
+	border-bottom: 1px solid #f0f0f1;
+}
+
+.tg-side__item:last-child {
+	border-bottom: 0;
+}
+
+.tg-side__item[hidden] {
+	display: none;
+}
+
+.tg-side__pick {
+	display: flex;
+	align-items: baseline;
+	gap: 0.4em;
+	flex: 1 1 auto;
+	min-width: 0;
+	cursor: pointer;
+}
+
+.tg-side__pick input:disabled + .tg-side__name {
+	color: #a7aaad;
+}
+
+.tg-side__name {
+	overflow-wrap: anywhere;
+}
+
+/*
+ * A lesson already in this course cannot go in twice - turgee_course_structure is
+ * unique on (course, type, item) - so the row says so and its box is
+ * disabled, rather than letting the save drop it and say nothing.
+ */
+.tg-side__in {
+	flex: 0 0 auto;
+	color: #646970;
+	font-size: 0.85em;
+	font-style: italic;
+}
+
+.tg-side__in[hidden] {
+	display: none;
+}
+
+.tg-side__foot {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5em;
+	align-items: center;
+	margin: 0;
+}
+
+.tg-side__hint {
+	color: #646970;
+	flex: 1 1 100%;
+}
+
+.tg-builder__hint,
+.tg-side__empty {
+	color: #646970;
+	flex: 1 1 100%;
+	margin: 0.5em 0 0;
+}
+
+.tg-side__empty {
+	list-style: none;
+	padding: 0.5em 0;
+}
+
+/*
+ * THE SELECTED ROW, which is how the sidebar knows where a topic goes.
+ *
+ * It has to be unmistakable: everything the Add button does depends on which
+ * row this is, and a selection you cannot see is a control with no state.
+ */
+.tg-row.is-selected {
+	background: #eef4ec;
+	box-shadow: inset 3px 0 0 #1c3b2a;
+}
+
+.tg-row.is-selected:hover {
+	background: #e8f2fb;
+}
+
+/* ---------------------------------------------------------------
+   Quiz builder: writing a new question
+   --------------------------------------------------------------- */
+
+/*
+ * Closed by default. Most visits to this screen are to reorder a paper, and an
+ * eight-field form standing open above it makes the common job harder.
+ */
+
+.tg-compose {
+	margin-top: 1.25em;
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+	background: #fff;
+}
+
+.tg-compose__open {
+	padding: 0.7em 0.9em;
+	font-weight: 600;
+	cursor: pointer;
+	list-style-position: inside;
+}
+
+.tg-compose[open] .tg-compose__open {
+	border-bottom: 1px solid #dcdcde;
+	background: #f6f7f7;
+	border-radius: 6px 6px 0 0;
+}
+
+.tg-compose > *:not(.tg-compose__open) {
+	margin-left: 0.9em;
+	margin-right: 0.9em;
+}
+
+/*
+ * A question written here has no LearnDash original, and re-running the quiz
+ * import clears the paper and re-places only questions that have one. Said
+ * before anybody types rather than after they lose the work.
+ */
+.tg-compose__warning {
+	margin-top: 0.9em;
+	padding: 0.6em 0.75em;
+	border-left: 4px solid #dba617;
+	background: #fcf9e8;
+	color: #50575e;
+}
+
+.tg-compose__field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25em;
+	margin: 0.9em 0;
+}
+
+.tg-compose__field > label {
+	font-weight: 600;
+}
+
+.tg-compose__field .description {
+	font-size: 0.9em;
+}
+
+.tg-compose__media {
+	align-self: flex-start;
+}
+
+.tg-compose__row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1.25em;
+	align-items: flex-start;
+}
+
+.tg-compose__row .tg-compose__field {
+	flex: 0 1 auto;
+}
+
+.tg-compose__answers {
+	margin: 0.9em 0;
+	padding: 0.75em 0.9em;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+	background: #f6f7f7;
+}
+
+.tg-compose__answers legend {
+	padding: 0 0.35em;
+	font-weight: 600;
+}
+
+.tg-compose__list {
+	margin: 0.5em 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tg-compose__answer {
+	display: flex;
+	align-items: center;
+	gap: 0.6em;
+	margin: 0 0 0.4em;
+}
+
+/*
+ * The tick is what makes an answer the right one, so it gets room rather than
+ * sitting flush against the text box where it reads as decoration.
+ */
+.tg-compose__correct {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	padding: 0.2em;
+	cursor: pointer;
+}
+
+.tg-compose__answer input[type="text"] {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.tg-compose__note {
+	margin: 0.9em 0 1em;
+	color: #646970;
+}
+
+/*
+ * Second-language boxes: one on each answer row, shown only while the
+ * "Second language" section of the composer is open - most questions have
+ * no translation, and four empty extra boxes on every one would be noise.
+ */
+.tg-compose__alt-input {
+	display: none;
+}
+
+.tg-compose:has(.tg-compose__alt[open]) .tg-compose__alt-input {
+	display: block;
+}
+
+.tg-compose__alt {
+	margin: 0.6em 0 0.4em;
+}
+
+.tg-compose__alt > summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.tg-quiz-settings {
+	border: 1px solid #dcdcde;
+	padding: 0.8em 1em 1em;
+	margin: 0 0 1.2em;
+}
+
+.tg-quiz-settings__row {
+	display: flex;
+	align-items: center;
+	gap: 1.5em;
+	margin: 0.5em 0;
+}
+
+.tg-quiz-settings__default {
+	color: #646970;
+}
+
+.tg-quiz-settings__row--default [data-tg-setting-value] {
+	opacity: 0.5;
+}
+
+/* Create by title, in the Add content panel. */
+.tg-side__create {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5em;
+	margin: 0.5em 0;
+}
+
+/* The side panel is narrow: the title gets the whole line, the button wraps. */
+.tg-side__new {
+	flex: 1 1 100%;
+	min-width: 0;
+}
+
+/* "Edit" beside a row's title; opens the editor in a new tab. */
+.tg-row__edit {
+	margin-left: 0.75em;
+	font-size: 12px;
+	white-space: nowrap;
+}

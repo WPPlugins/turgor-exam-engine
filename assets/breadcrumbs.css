@@ -1,0 +1,45 @@
+/*
+ * `[turgee_breadcrumbs]` - Course > Lesson > Topic > Quiz.
+ *
+ * SAME RULE AS course-page.css: inherits the theme's own type, currentColor
+ * for the separator and the muted current-page label, nothing declared that
+ * would make this look like a plugin dropped onto someone else's theme.
+ */
+
+.tg-breadcrumbs ol {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4em;
+    margin: 0 0 1.5rem;
+    padding: 0;
+    list-style: none;
+    font-size: 0.9em;
+}
+
+.tg-breadcrumbs__item {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+}
+
+.tg-breadcrumbs__item:not(:first-child)::before {
+    content: "/";
+    opacity: 0.4;
+}
+
+.tg-breadcrumbs__item a {
+    color: inherit;
+    text-decoration: none;
+    opacity: 0.75;
+}
+
+.tg-breadcrumbs__item a:hover,
+.tg-breadcrumbs__item a:focus-visible {
+    opacity: 1;
+    text-decoration: underline;
+}
+
+.tg-breadcrumbs__item [aria-current="page"] {
+    font-weight: 600;
+}

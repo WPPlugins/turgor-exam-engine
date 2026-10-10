@@ -1,0 +1,34 @@
+<svg aria-hidden="true" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+	<!-- Feedback: what students said back - a review card carrying a star
+	     rating, with a second card behind it flagged as a problem report.
+	     The lime is spent on the one filled star and the flag, because those
+	     are the two things this feature actually produces. -->
+
+	<!-- The report behind, tilted so it reads as a second, separate thing. -->
+	<g transform="rotate(-7 60 60)">
+		<rect x="28" y="18" width="70" height="46" rx="7" fill="#ffffff" opacity="0.08"/>
+		<rect x="28" y="18" width="70" height="46" rx="7" fill="none" stroke="#ffffff" stroke-opacity="0.24" stroke-width="1.5"/>
+		<path d="M40 32h30M40 40h44M40 48h24" stroke="#ffffff" stroke-opacity="0.3" stroke-width="2.4" stroke-linecap="round"/>
+	</g>
+
+	<!-- The review in front. -->
+	<rect x="20" y="48" width="80" height="52" rx="8" fill="#ffffff" opacity="0.1"/>
+	<rect x="20" y="48" width="80" height="52" rx="8" fill="none" stroke="#ffffff" stroke-opacity="0.3" stroke-width="1.5"/>
+
+	<!-- Five stars, one of them given. -->
+	<g transform="translate(31 58) scale(0.42)">
+		<path d="M12 2.8l2.85 6.1 6.65.72-4.95 4.6 1.33 6.58L12 17.6l-5.88 3.2 1.33-6.58-4.95-4.6 6.65-.72L12 2.8Z" fill="#AEDB3C"/>
+		<path d="M36 2.8l2.85 6.1 6.65.72-4.95 4.6 1.33 6.58L36 17.6l-5.88 3.2 1.33-6.58-4.95-4.6 6.65-.72L36 2.8Z" fill="#AEDB3C"/>
+		<path d="M60 2.8l2.85 6.1 6.65.72-4.95 4.6 1.33 6.58L60 17.6l-5.88 3.2 1.33-6.58-4.95-4.6 6.65-.72L60 2.8Z" fill="#AEDB3C"/>
+		<path d="M84 2.8l2.85 6.1 6.65.72-4.95 4.6 1.33 6.58L84 17.6l-5.88 3.2 1.33-6.58-4.95-4.6 6.65-.72L84 2.8Z" fill="#AEDB3C"/>
+		<path d="M108 2.8l2.85 6.1 6.65.72-4.95 4.6 1.33 6.58L108 17.6l-5.88 3.2 1.33-6.58-4.95-4.6 6.65-.72L108 2.8Z" fill="#ffffff" opacity="0.28"/>
+	</g>
+
+	<!-- What they wrote underneath it. -->
+	<path d="M31 78h58M31 87h38" stroke="#ffffff" stroke-opacity="0.34" stroke-width="2.6" stroke-linecap="round"/>
+
+	<!-- The flag: a report raised against the content. -->
+	<circle cx="93" cy="90" r="13" fill="#AEDB3C"/>
+	<path d="M89 83v15" stroke="#1C3B2A" stroke-width="2.2" stroke-linecap="round"/>
+	<path d="M89 84.5h8.5l-1.8 3.4 1.8 3.4H89z" fill="#1C3B2A"/>
+</svg>

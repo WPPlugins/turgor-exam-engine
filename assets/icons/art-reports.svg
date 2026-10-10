@@ -1,0 +1,17 @@
+<svg aria-hidden="true" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+	<!-- Reports: a bar chart with a rising trend line. -->
+	<rect x="18" y="22" width="84" height="72" rx="7" fill="#ffffff" opacity="0.08"/>
+	<rect x="18" y="22" width="84" height="72" rx="7" fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="1.5"/>
+
+	<!-- Baseline, then bars sitting on it. -->
+	<path d="M30 80h60" stroke="#ffffff" stroke-opacity="0.2" stroke-width="1.5"/>
+	<rect x="33" y="62" width="10" height="18" rx="3" fill="#ffffff" opacity="0.3"/>
+	<rect x="49" y="52" width="10" height="28" rx="3" fill="#ffffff" opacity="0.42"/>
+	<rect x="65" y="58" width="10" height="22" rx="3" fill="#ffffff" opacity="0.3"/>
+	<rect x="81" y="40" width="10" height="40" rx="3" fill="#AEDB3C"/>
+
+	<!-- The trend, ending on the lime bar so the eye lands there. -->
+	<path d="M34 56l14-8 16 6 22-18" fill="none" stroke="#AEDB3C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>
+	<circle cx="86" cy="36" r="4.4" fill="#AEDB3C"/>
+	<circle cx="86" cy="36" r="4.4" fill="none" stroke="#1C3B2A" stroke-opacity="0.25" stroke-width="1.2"/>
+</svg>

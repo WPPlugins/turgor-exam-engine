@@ -1,0 +1,151 @@
+/*
+ * Turgor Exam Engine - stylesheet for lesson bodies shown in the mobile app.
+ * Sent as the `content_css` field of GET lb/v1/lessons/{id}; see Read\LessonChrome.
+ */
+/* Hide LearnDash UI */
+.ld-breadcrumbs, .ld-breadcrumbs-segments, .ld-status, .ld-status-icon, .ld-status-complete, .ld-status-in-progress, .learndash-wrapper .ld-focus-header, .learndash-wrapper .ld-focus-breadcrumb, .learndash-wrapper .ld-breadcrumbs, .ld-lesson-navigation { display: none !important; }
+
+/* Base page layout */
+body, html { max-width: 100vw; overflow-x: hidden !important; word-wrap: break-word; color: #1a1a1a; }
+
+/* CUSTOM APP BRANDING - HIERARCHY */
+h1, h2 { background-color: #3b2b73 !important; color: #ffffff !important; padding: 16px 20px !important; border-radius: 12px !important; font-size: 22px !important; line-height: 1.3 !important; margin-top: 24px !important; margin-bottom: 16px !important; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+h3 { background-color: #efebf5 !important; color: #3b2b73 !important; border-left: 5px solid #3b2b73 !important; padding: 12px 16px !important; border-radius: 0px 8px 8px 0px !important; font-size: 19px !important; font-weight: bold !important; margin-top: 24px !important; margin-bottom: 16px !important; }
+h4 { color: #3b2b73 !important; font-size: 17px !important; font-weight: bold !important; border-bottom: 2px solid #efebf5 !important; padding-bottom: 8px !important; margin-top: 22px !important; margin-bottom: 12px !important; }
+h5, h6 { color: #3b2b73 !important; font-size: 16px !important; font-weight: bold !important; margin-top: 18px !important; margin-bottom: 10px !important; }
+
+/* .lb-main-title-card headings (the big chapter-intro banner, e.g.
+   ".lb-main-title-card.ch1-card") keep their own chapter-scoped
+   gradient background - the bare h1/h2 override above still applies to
+   them via cascade and paints an opaque box directly on the heading,
+   hiding the card gradient behind it, so it is neutralized here at
+   higher specificity. The earlier version of this rule named ".lb-hero",
+   a class that never occurs in real lesson markup, which made it a
+   no-op. */
+.lb-main-title-card h1, .lb-main-title-card h2 { background-color: initial !important; box-shadow: none !important; padding: 0 !important; border-radius: 0 !important; }
+
+/* RECLAIM SCREEN WIDTH ON MOBILE - the lesson CSS was written for a
+   1000px desktop layout (.lb-chapter caps width and adds 30px side
+   padding, .lb-card another 35px, .lb-svg-container another 25px). On a
+   phone that is 90px+ of dead space each side before any content, and
+   diagrams end up squeezed into what is left. App-only: this never
+   reaches the website. */
+.lb-chapter { max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
+.lb-main-title-card { padding: 24px 16px !important; margin-left: 8px !important; margin-right: 8px !important; }
+
+/* FULL-BLEED DIAGRAMS/TABLES - the negative-margin bleed trick does not
+   work here: the app's own JavaScript force-sets "max-width: 100%
+   !important" as an INLINE style on this box, and an inline !important
+   always beats an external rule, even an !important one. So instead of
+   fighting the cap, .lb-card's left padding is removed entirely and
+   its right padding carries the ONLY right-side inset any child gets -
+   "100% width" for a diagram/table is then 100% of a containing block
+   that already stops 13px short of the card's true right edge, rather
+   than 100% of the full card width with no room left to add a margin
+   back onto afterward.
+   A right PADDING here, not a right MARGIN, is what makes this reach
+   full-bleed children too: the app's own inline max-width sizes a
+   diagram/table against whatever width its CONTAINING BLOCK offers,
+   and a parent's padding shrinks that offered width for every
+   descendant at any nesting depth, while a margin on the diagram/table
+   element itself never could - it computes its own 100% BEFORE any
+   margin is added, so a margin on a full-bleed child (the first
+   version of this fix) landed past the visible edge instead of
+   pulling content in from it. Confirmed directly: scrollable images
+   and tables ran flush to the screen edge, with their trailing pixels
+   looking cut off, until padding replaced margin here. */
+.lb-card { padding-top: 8px !important; padding-bottom: 8px !important; padding-left: 0 !important; padding-right: 13px !important; }
+/* .lb-card keeps its "border-left: 5px solid <chapter colour>" accent
+   bar, so the left already gets 5px of extra inset from the border
+   alone - margin-left here brings that up to 13px, matching the
+   13px .lb-card's own padding-right already gives the right side (see
+   above), so ordinary content sits the same distance from both edges.
+   No margin-right here: doubling it on top of the card's own padding
+   would push ordinary content in twice as far as everything else. */
+.lb-card > *:not(.lb-svg-container):not(.lb-table-container):not(.lb-table-wrapper) {
+    margin-left: 8px !important;
+}
+.lb-svg-container, .lb-table-container, .lb-table-wrapper {
+    border-radius: 0 !important;
+}
+
+/* BREATHING ROOM AT THE FAR END OF THE SCROLL ITSELF - a second,
+   separate gap from .lb-card's padding-right above, and neither one
+   does the other's job. .lb-card's padding insets the whole
+   scrollable BOX from the page edge - real, visible, but outside the
+   box, so panning a diagram/table/image all the way over still lands
+   its last pixels flush against the scroll container's OWN inner
+   edge, which is what actually read as "cut off": nothing marked
+   where scrolling was meant to stop.
+   padding-right on the scroll container itself becomes part of what
+   gets scrolled THROUGH, so the content has genuine space to rest in
+   at full scroll instead of a hard edge. box-sizing: border-box on
+   each is what keeps this safe to combine with the app's own inline
+   max-width: 100% - in the default content-box model that inline cap
+   bounds the CONTENT area only, and adding padding on top would push
+   the box's rendered width past 100% of its own container; border-box
+   folds this padding inside that same 100% instead, trading a little
+   content width for the padding rather than adding to it. */
+.lb-svg-container, .lb-table-container, .lb-table-wrapper, .lb-image-scroll-wrapper, .lb-force-html-scroll {
+    box-sizing: border-box !important;
+    padding-right: 13px !important;
+}
+.lb-svg-container { padding: 6px 13px 6px 6px !important; }
+
+/* SCROLLABLE IMAGES */
+figure, .wp-block-image { margin: 0 !important; max-width: 100% !important; }
+/* max-width was 100vw - the raw device viewport width, completely
+   unaware of .lb-card's own padding-right above (or any ancestor's).
+   That ignored the same right-side inset every other full-bleed
+   element now respects, and is a more direct cause of images running
+   flush to the true screen edge than anything about .lb-card itself:
+   100% instead correctly caps this against its own CONTAINING BLOCK,
+   which already reflects .lb-card's padding. */
+.lb-image-scroll-wrapper { max-width: 100% !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; margin: 24px 0 !important; padding-bottom: 12px !important; text-align: center; }
+.lb-image-scroll-wrapper img { max-width: none !important; width: auto !important; display: inline-block; }
+.lb-image-scroll-wrapper::-webkit-scrollbar { height: 6px; }
+.lb-image-scroll-wrapper::-webkit-scrollbar-track { background: #EBEBEB; border-radius: 4px; }
+.lb-image-scroll-wrapper::-webkit-scrollbar-thumb { background: #3b2b73; border-radius: 4px; }
+
+/* Text Diagrams */
+figure.wp-block-code, div.wp-block-preformatted, pre { max-width: 100% !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; background-color: #f8f9fa !important; padding: 12px !important; border-radius: 8px !important; display: block !important; margin-bottom: 16px !important; tab-size: 8 !important; }
+figure.wp-block-code code, pre code, pre { font-family: "Courier New", Courier, monospace !important; white-space: pre !important; word-wrap: normal !important; font-size: 11px !important; line-height: 1.4 !important; }
+figure.wp-block-code::-webkit-scrollbar, pre::-webkit-scrollbar { height: 6px; }
+figure.wp-block-code::-webkit-scrollbar-track, pre::-webkit-scrollbar-track { background: #EBEBEB; border-radius: 4px; }
+figure.wp-block-code::-webkit-scrollbar-thumb, pre::-webkit-scrollbar-thumb { background: #3b2b73; border-radius: 4px; }
+
+/* NUCLEAR FIX FOR ELEMENTOR HTML DIAGRAMS */
+.lb-force-html-scroll { display: block !important; width: 100% !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; padding-bottom: 15px !important; }
+.lb-force-html-scroll-inner { display: block !important; min-width: 750px !important; }
+.lb-force-html-scroll::-webkit-scrollbar { height: 6px; }
+.lb-force-html-scroll::-webkit-scrollbar-track { background: #EBEBEB; border-radius: 4px; }
+.lb-force-html-scroll::-webkit-scrollbar-thumb { background: #3b2b73; border-radius: 4px; }
+
+/* JUSTIFY BODY TEXT - paragraph copy only. Headings keep their
+   left-aligned look inside their coloured banners. Scrolling blocks are
+   excluded since their content is read while panning sideways. There is
+   deliberately no "li p" exclusion: WordPress never wraps real list text
+   in a <p>, so that exclusion was not protecting a list - it was
+   catching the ".eff-list li" card pattern used throughout this content
+   for its description text, which is exactly the lesson body this rule
+   is meant to apply to. */
+p { text-align: justify !important; }
+.lb-svg-container p, .lb-table-container p, .lb-table-wrapper p,
+.lb-image-scroll-wrapper p, .lb-force-html-scroll p, .lb-force-html-scroll-inner p,
+pre p, figure.wp-block-code p, table p, td p, th p {
+    text-align: left !important;
+}
+/* Real bullet/numbered text sits directly inside <li>, not wrapped in a
+   <p>, so the rule above never reached it. ".eff-list li" is unaffected
+   either way: it carries no direct text of its own. */
+li { text-align: justify !important; }
+.lb-svg-container li, .lb-table-container li, .lb-table-wrapper li,
+.lb-image-scroll-wrapper li, .lb-force-html-scroll li, .lb-force-html-scroll-inner li {
+    text-align: left !important;
+}
+/* The title card's subtitle is also a <p>, but it is short, all-caps,
+   wide-letter-spaced text wrapping across several lines - justify
+   stretched each line with large gaps, which was the loudest visible
+   effect of that rule. Restored to the centred look the site's own
+   ".lb-main-title-card { text-align: center }" already intends. */
+.lb-main-title-card p { text-align: center !important; }

@@ -1,0 +1,729 @@
+/**
+ * THE SHARED ADMIN CHROME - tokens, page header, buttons, cards, tiles,
+ * tables, form controls. Every Turgor Exam Engine admin screen loads this first,
+ * then its own page-specific stylesheet on top.
+ *
+ * WHY THIS FILE EXISTS
+ *
+ * It did not, and five stylesheets each opened by redeclaring the same
+ * seven custom properties. Repainting the plugin meant editing the same
+ * hex in five places and finding the sixth later - which is exactly what
+ * happened twice: the palette moved to moss/lime and the Tools page (no
+ * stylesheet at all) stayed WordPress blue; then every wp-core button on
+ * every screen stayed blue because nothing overrode core's own classes.
+ * One definition, loaded everywhere, is the only version of that which
+ * stays true after the next change.
+ *
+ * LIGHT PAGE, COLOURED TILES - AND WHY IT IS NOT ALL-DARK
+ *
+ * It was, briefly. The whole canvas got painted moss-dark, and on a real
+ * screen it read as a flat black void: the card surface sat a few points
+ * off the page ground so nothing separated, and body copy in a muted
+ * grey-green was the lowest-contrast thing on the page. the site owner: "WHOLE
+ * PAGE IN DARK IS NOT LOOKING GOOD, ONLY TILES IN COLOR WILL LOOK
+ * BETTER, WITH MORE BOLD WHITE TEXTS."
+ *
+ * So the ground is light again and the BLOCKS carry the brand. That also
+ * buys a hierarchy the all-dark version could not express, and the split
+ * is by what a surface is FOR:
+ *
+ *   - Showcase surfaces - what the product is, what it counts - are deep
+ *     moss tiles with white text. They are meant to be looked at.
+ *   - Working surfaces - settings forms, diagnostic tables, wizards -
+ *     stay white with a moss accent. They are meant to be read and typed
+ *     into, and a form in white-on-moss is harder to use, not smarter.
+ *
+ * ON A TILE, TEXT IS WHITE AND HEAVIER THAN IT WOULD BE ON WHITE. Light
+ * text on a dark ground optically thins, so the same weight that looks
+ * right in black on white looks frail reversed out. Hence --tg-tile-text
+ * being pure white rather than a tinted near-white, and the deliberate
+ * weight bumps below rather than inheriting the page's.
+ *
+ * TOKENS SCOPED TO .tg-admin, NOT :root
+ *
+ * A :root custom property is visible to every other plugin's admin screen
+ * sharing this DOM, and a generic name is exactly what a second plugin
+ * picks too - whichever loads last wins, with no error from either side.
+ * Scoping to a wrapper class this plugin puts on its own pages keeps every
+ * real benefit (override --tg-accent in one place and the whole plugin
+ * follows) without being able to repaint somebody else's screen.
+ *
+ * THE BUTTON RULES DELIBERATELY REACH INTO WP CORE'S OWN CLASSES
+ *
+ * .button / .button-primary belong to wp-admin, and a plugin restyling
+ * them globally would be antisocial. Every such rule below is prefixed
+ * with .tg-admin, so it stops at this plugin's own pages. .wp-core-ui is
+ * in the selector purely to out-specify core's own .wp-core-ui .button
+ * rather than depend on stylesheet load order.
+ */
+
+.tg-admin {
+	/* Moss is the brand on a light ground - it carries buttons, links and
+	   the tiles themselves. Lime is its partner from the same mark and
+	   only appears ON a moss tile, where moss itself would vanish. */
+	--tg-accent: #1c3b2a;
+	--tg-accent-hover: #12291d;
+	--tg-accent-soft: #e8f1e9;
+	--tg-lime: #aedb3c;
+
+	/* THE TILE - the one surface that inverts. See the docblock. */
+	--tg-tile: linear-gradient(158deg, #244a34 0%, #16301f 100%);
+	--tg-tile-flat: #1b3826;
+	--tg-tile-border: #2c5039;
+	--tg-tile-text: #fff;
+	--tg-tile-dim: rgba(255, 255, 255, 0.85);
+	--tg-tile-faint: rgba(255, 255, 255, 0.62);
+	--tg-tile-line: rgba(255, 255, 255, 0.14);
+	--tg-tile-inset: rgba(255, 255, 255, 0.07);
+
+	/* SEMANTIC COLOUR IS SEPARATE FROM THE BRAND, ON PURPOSE. The brand
+	   accent happens to be a green, and "green" already means "this
+	   succeeded" to everybody reading a status row. Keeping wp-admin's own
+	   success green for real status keeps a checkmark from being read as
+	   decoration and a brand-coloured button from being read as a pass. */
+	--tg-good: #00a32a;
+	--tg-good-soft: #e5f6e9;
+	--tg-warn: #bd8600;
+	--tg-warn-soft: #fcf3e0;
+	--tg-bad: #d63638;
+	--tg-bad-soft: #fce9e9;
+
+	/* Neutrals carry a few points of the accent's hue rather than being
+	   pure grey - a flat #646970 next to a moss tile reads as two
+	   unrelated palettes sharing a page. */
+	--tg-text: #16241c;
+	--tg-dim: #55635b;
+	--tg-faint: #808d86;
+	--tg-border: #dfe4e0;
+	--tg-border-soft: #edf0ee;
+	--tg-surface: #fff;
+	--tg-sunk: #f6f8f6;
+
+	--tg-radius-sm: 6px;
+	--tg-radius: 10px;
+	--tg-radius-lg: 14px;
+
+	--tg-shadow-sm: 0 1px 2px rgba(22, 36, 28, 0.05);
+	--tg-shadow: 0 1px 2px rgba(22, 36, 28, 0.05), 0 2px 14px rgba(22, 36, 28, 0.05);
+	--tg-shadow-lg: 0 1px 2px rgba(22, 36, 28, 0.05), 0 10px 30px rgba(22, 36, 28, 0.09);
+	/* A tile casts a real shadow because it is much darker than the page -
+	   the same flat shadow that works under a white card disappears. */
+	--tg-shadow-tile: 0 2px 6px rgba(22, 48, 31, 0.18), 0 14px 34px rgba(22, 48, 31, 0.18);
+
+	color: var(--tg-text);
+}
+
+.tg-admin.wrap {
+	margin-top: 1.5rem;
+	margin-right: 1.5rem;
+}
+
+/* ============================================================ page header */
+
+/*
+ * ONE HEADER FOR ALL SIX SCREENS. They had four different treatments -
+ * Settings a glyph in a tile, Quiz Settings a bare <h1>, Tools a glyph
+ * in a tile still hardcoded to the old blue, the overview the colour
+ * logo - so moving between them read as moving between plugins.
+ */
+.tg-admin__header {
+	display: flex;
+	align-items: flex-start;
+	gap: 1rem;
+	margin: 0 0 1.75rem;
+	padding-bottom: 1.5rem;
+	border-bottom: 1px solid var(--tg-border);
+}
+
+.tg-admin__header-icon {
+	box-sizing: content-box;
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0.6rem;
+	border-radius: var(--tg-radius);
+	background: var(--tg-tile-flat);
+	color: var(--tg-lime);
+}
+
+/* The mark brings its own colour and needs no tile behind it. */
+.tg-admin__header-icon--logo {
+	width: 46px;
+	height: 46px;
+	padding: 0;
+	background: none;
+}
+
+.tg-admin__header-text {
+	flex: 1;
+	min-width: 0;
+	padding-top: 0.15rem;
+}
+
+.tg-admin__header h1 {
+	margin: 0;
+	padding: 0;
+	color: var(--tg-text);
+	font-size: 1.55rem;
+	font-weight: 700;
+	line-height: 1.2;
+	letter-spacing: -0.018em;
+	text-wrap: balance;
+}
+
+.tg-admin__header-sub {
+	max-width: 68ch;
+	margin: 0.4rem 0 0;
+	color: var(--tg-dim);
+	font-size: 0.95rem;
+	line-height: 1.55;
+}
+
+.tg-admin__header-actions {
+	display: flex;
+	flex-shrink: 0;
+	gap: 0.5rem;
+	align-items: center;
+	padding-top: 0.25rem;
+}
+
+/*
+ * WHERE NOTICES LAND. wp-admin's own common.js MOVES every .notice to sit
+ * directly after the page's first <h1> unless it finds a .wp-header-end
+ * marker first - which on this plugin's pages meant an error notice being
+ * injected INTO the header, between the title and its subtitle.
+ */
+.tg-admin .wp-header-end {
+	display: none;
+}
+
+/* =============================================================== sections */
+
+.tg-admin__section {
+	display: flex;
+	align-items: center;
+	gap: 0.9rem;
+	margin: 2.5rem 0 1.25rem;
+	color: var(--tg-text);
+	font-size: 0.78rem;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+}
+
+/* A hairline running out from the label to the edge - the device that
+   turns a small uppercase label into a section break rather than an
+   orphaned line of shouty text. */
+.tg-admin__section::after {
+	content: "";
+	flex: 1;
+	height: 1px;
+	background: var(--tg-border);
+}
+
+.tg-admin__lead {
+	max-width: 68ch;
+	margin: -0.5rem 0 1.5rem;
+	color: var(--tg-dim);
+	font-size: 0.95rem;
+	line-height: 1.6;
+}
+
+/* ================================================================== cards */
+
+/* A WORKING surface - white, for things you read and type into. The
+   showcase counterpart is .tg-tile below. */
+.tg-card {
+	padding: 1.5rem 1.6rem;
+	border: 1px solid var(--tg-border);
+	border-radius: var(--tg-radius-lg);
+	background: var(--tg-surface);
+	box-shadow: var(--tg-shadow);
+}
+
+.tg-card + .tg-card {
+	margin-top: 1.25rem;
+}
+
+.tg-card__title {
+	display: flex;
+	align-items: center;
+	gap: 0.7rem;
+	margin: 0 0 0.5rem;
+	color: var(--tg-text);
+	font-size: 1.05rem;
+	font-weight: 650;
+	letter-spacing: -0.006em;
+}
+
+/* ================================================================== tiles */
+
+/*
+ * THE COLOURED BLOCK. Deep moss, white text, one soft inner highlight
+ * along the top edge so it reads as a lit object rather than a hole in
+ * the page. Everything inside it must take its colour from the
+ * --tg-tile-* set, never from --tg-text/--tg-dim, or it inherits the
+ * light theme's near-black onto a near-black ground.
+ */
+.tg-tile {
+	position: relative;
+	overflow: hidden;
+	padding: 1.5rem 1.6rem;
+	border: 1px solid var(--tg-tile-border);
+	border-radius: var(--tg-radius-lg);
+	background: var(--tg-tile);
+	color: var(--tg-tile-text);
+	box-shadow: var(--tg-shadow-tile);
+}
+
+.tg-tile::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto;
+	height: 1px;
+	background: linear-gradient(90deg, transparent, var(--tg-tile-line) 22%, var(--tg-tile-line) 78%, transparent);
+}
+
+/*
+ * EVERY TILE COLOUR RULE IS PREFIXED .tg-admin, PURELY FOR SPECIFICITY.
+ *
+ * The generic type rules further down this file are `.tg-admin h3` etc -
+ * 0,1,1, exactly the same weight as a bare `.tg-tile h3`, and they come
+ * later, so they won. Live result: white body copy inside a moss tile
+ * with near-black headings sitting on it, unreadable. Ranking the tile
+ * at 0,2,1 makes it win on specificity rather than on which section of
+ * this file happens to be last - which is the only version of this that
+ * survives someone reordering the file.
+ */
+.tg-admin .tg-tile h1,
+.tg-admin .tg-tile h2,
+.tg-admin .tg-tile h3,
+.tg-admin .tg-tile h4,
+.tg-admin .tg-tile strong,
+.tg-admin .tg-tile label,
+.tg-admin .tg-tile th {
+	color: var(--tg-tile-text);
+}
+
+/* Reversed text optically thins - see the docblock. Body copy on a tile
+   is a step heavier and a step brighter than the same copy would be on
+   white, which is what "MORE BOLD WHITE TEXTS" actually needs. */
+.tg-admin .tg-tile p,
+.tg-admin .tg-tile li,
+.tg-admin .tg-tile .description {
+	color: var(--tg-tile-dim);
+	font-weight: 450;
+}
+
+.tg-admin .tg-tile a:not(.button):not(.button-primary) {
+	color: var(--tg-lime);
+	text-decoration-color: rgba(174, 219, 60, 0.4);
+}
+
+.tg-admin .tg-tile a:not(.button):not(.button-primary):hover {
+	color: #c6e871;
+}
+
+/* An icon sitting on a tile cannot use the page's soft-moss tile - it
+   would be a dark square on a dark square. */
+.tg-tile__icon {
+	box-sizing: content-box;
+	flex-shrink: 0;
+	width: 17px;
+	height: 17px;
+	padding: 0.5rem;
+	border: 1px solid var(--tg-tile-line);
+	border-radius: var(--tg-radius-sm);
+	background: var(--tg-tile-inset);
+	color: var(--tg-lime);
+}
+
+/* ================================================================ buttons */
+
+.wp-core-ui .tg-admin .button,
+.wp-core-ui .tg-admin .button-secondary {
+	height: auto;
+	min-height: 0;
+	padding: 0.5rem 1rem;
+	border: 1px solid var(--tg-border);
+	border-radius: var(--tg-radius-sm);
+	background: var(--tg-surface);
+	color: var(--tg-text);
+	font-size: 0.9rem;
+	font-weight: 600;
+	line-height: 1.5;
+	box-shadow: var(--tg-shadow-sm);
+	transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.wp-core-ui .tg-admin .button:hover,
+.wp-core-ui .tg-admin .button-secondary:hover {
+	border-color: var(--tg-accent);
+	background: var(--tg-accent-soft);
+	color: var(--tg-accent);
+}
+
+.wp-core-ui .tg-admin .button-primary {
+	height: auto;
+	min-height: 0;
+	padding: 0.5rem 1.1rem;
+	border: 1px solid var(--tg-accent);
+	border-radius: var(--tg-radius-sm);
+	background: var(--tg-accent);
+	color: #fff;
+	font-size: 0.9rem;
+	font-weight: 600;
+	line-height: 1.5;
+	text-shadow: none;
+	box-shadow: var(--tg-shadow-sm);
+	transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.wp-core-ui .tg-admin .button-primary:hover,
+.wp-core-ui .tg-admin .button-primary:focus {
+	border-color: var(--tg-accent-hover);
+	background: var(--tg-accent-hover);
+	color: #fff;
+}
+
+/* A button INSIDE a tile: moss on moss is invisible, so the roles swap -
+   lime fill, tile-dark label. */
+.wp-core-ui .tg-tile .button-primary {
+	border-color: var(--tg-lime);
+	background: var(--tg-lime);
+	color: #14291c;
+	font-weight: 700;
+}
+
+.wp-core-ui .tg-tile .button-primary:hover,
+.wp-core-ui .tg-tile .button-primary:focus {
+	border-color: #c6e871;
+	background: #c6e871;
+	color: #14291c;
+}
+
+.wp-core-ui .tg-tile .button {
+	border-color: var(--tg-tile-line);
+	background: var(--tg-tile-inset);
+	color: var(--tg-tile-text);
+	box-shadow: none;
+}
+
+.wp-core-ui .tg-tile .button:hover {
+	border-color: var(--tg-lime);
+	background: rgba(174, 219, 60, 0.16);
+	color: var(--tg-lime);
+}
+
+.wp-core-ui .tg-admin .button-hero {
+	padding: 0.7rem 1.5rem;
+	font-size: 0.975rem;
+	border-radius: var(--tg-radius);
+}
+
+.wp-core-ui .tg-admin .button:focus,
+.wp-core-ui .tg-admin .button-primary:focus,
+.wp-core-ui .tg-admin .button:focus-visible,
+.wp-core-ui .tg-admin .button-primary:focus-visible {
+	outline: 2px solid var(--tg-accent);
+	outline-offset: 2px;
+	box-shadow: none;
+}
+
+.wp-core-ui .tg-tile .button:focus-visible,
+.wp-core-ui .tg-tile .button-primary:focus-visible {
+	outline: 2px solid var(--tg-lime);
+	outline-offset: 2px;
+}
+
+.wp-core-ui .tg-admin .button:disabled,
+.wp-core-ui .tg-admin .button-primary:disabled,
+.wp-core-ui .tg-admin .button.disabled {
+	border-color: var(--tg-border);
+	background: var(--tg-sunk);
+	color: var(--tg-faint);
+	box-shadow: none;
+}
+
+/* ============================================================ links, type */
+
+.tg-admin a:not(.button):not(.button-primary):not(.button-secondary) {
+	color: var(--tg-accent);
+	text-decoration-color: rgba(28, 59, 42, 0.35);
+	text-underline-offset: 0.15em;
+}
+
+.tg-admin a:not(.button):not(.button-primary):not(.button-secondary):hover {
+	color: var(--tg-accent-hover);
+	text-decoration-color: currentColor;
+}
+
+.tg-admin a:focus-visible {
+	outline: 2px solid var(--tg-accent);
+	outline-offset: 2px;
+	border-radius: 2px;
+}
+
+.tg-admin h2,
+.tg-admin h3,
+.tg-admin h4 {
+	color: var(--tg-text);
+}
+
+.tg-admin code {
+	padding: 0.15em 0.4em;
+	border-radius: 4px;
+	background: var(--tg-sunk);
+	color: var(--tg-accent);
+	font-size: 0.875em;
+}
+
+/* ================================================================= tables */
+
+.tg-admin .widefat {
+	border: 1px solid var(--tg-border);
+	border-radius: var(--tg-radius);
+	border-collapse: separate;
+	border-spacing: 0;
+	overflow: hidden;
+	box-shadow: var(--tg-shadow-sm);
+}
+
+.tg-admin .widefat thead th {
+	padding: 0.7rem 1rem;
+	border-bottom: 1px solid var(--tg-border);
+	background: var(--tg-sunk);
+	color: var(--tg-dim);
+	font-size: 0.72rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.tg-admin .widefat td,
+.tg-admin .widefat tbody th {
+	padding: 0.65rem 1rem;
+	border-bottom: 1px solid var(--tg-border-soft);
+	color: var(--tg-text);
+	font-size: 0.9rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.tg-admin .widefat tbody tr:last-child td,
+.tg-admin .widefat tbody tr:last-child th {
+	border-bottom: 0;
+}
+
+.tg-admin .widefat.striped tbody tr:nth-child(odd) > td,
+.tg-admin .widefat > tbody > tr.alternate > td {
+	background: var(--tg-sunk);
+}
+
+.tg-admin .widefat tbody tr:hover > td,
+.tg-admin .widefat tbody tr:hover > th {
+	background: var(--tg-accent-soft);
+}
+
+/* Wide diagnostic output must scroll inside its own box rather than
+   pushing the whole admin page sideways. */
+.tg-admin__scroll {
+	overflow-x: auto;
+	max-width: 100%;
+}
+
+/* ========================================================== form controls */
+
+.tg-admin input[type="text"],
+.tg-admin input[type="number"],
+.tg-admin input[type="email"],
+.tg-admin input[type="url"],
+.tg-admin input[type="password"],
+.tg-admin input[type="search"],
+.tg-admin select,
+.tg-admin textarea {
+	border: 1px solid var(--tg-border);
+	border-radius: var(--tg-radius-sm);
+	background: var(--tg-surface);
+	color: var(--tg-text);
+	box-shadow: none;
+	transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tg-admin input[type="text"]:focus,
+.tg-admin input[type="number"]:focus,
+.tg-admin input[type="email"]:focus,
+.tg-admin input[type="url"]:focus,
+.tg-admin input[type="password"]:focus,
+.tg-admin input[type="search"]:focus,
+.tg-admin select:focus,
+.tg-admin textarea:focus {
+	border-color: var(--tg-accent);
+	outline: none;
+	box-shadow: 0 0 0 3px var(--tg-accent-soft);
+}
+
+.tg-admin input[type="checkbox"]:checked,
+.tg-admin input[type="radio"]:checked {
+	border-color: var(--tg-accent);
+	background: var(--tg-accent);
+}
+
+/* ================================================================ notices */
+
+/*
+ * Matching the card radius and hairline is the whole change - the colour
+ * of the left rule still comes from core, because a notice's colour IS
+ * its severity and is the one thing here that must not become brand.
+ */
+.tg-admin .notice,
+.tg-admin div.updated,
+.tg-admin div.error {
+	margin: 0 0 1.25rem;
+	border: 1px solid var(--tg-border);
+	border-left-width: 4px;
+	border-radius: var(--tg-radius-sm);
+	box-shadow: var(--tg-shadow-sm);
+}
+
+/* ================================================================= badges */
+
+.tg-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3em;
+	padding: 0.2em 0.65em;
+	border-radius: 999px;
+	background: var(--tg-sunk);
+	color: var(--tg-dim);
+	font-size: 0.72rem;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.tg-pill--good {
+	background: var(--tg-good-soft);
+	color: var(--tg-good);
+}
+
+.tg-pill--accent {
+	background: var(--tg-accent-soft);
+	color: var(--tg-accent);
+}
+
+/*
+ * The CTA with nowhere to go. ProUpsell::cta() renders this instead of a
+ * button while turgee_lms_upgrade_url is unset - see that class's docblock on
+ * why a dead "Buy now" is worse than no button. Styled as a static label
+ * rather than something clickable, so nobody tries.
+ */
+.tg-cta-inert {
+	display: inline-block;
+	padding: 0.5rem 1.1rem;
+	border: 1px dashed var(--tg-border);
+	border-radius: var(--tg-radius-sm);
+	color: var(--tg-dim);
+	font-size: 0.9rem;
+	font-weight: 600;
+}
+
+.tg-tile .tg-cta-inert {
+	border-color: var(--tg-tile-line);
+	color: var(--tg-tile-dim);
+}
+
+/* ========================================================= the Pro upsell */
+
+/*
+ * CLASSES, NOT INLINE STYLES - AND WHY THAT CHANGED.
+ *
+ * ProUpsell used to write its colours inline, because the Tools page
+ * enqueued no stylesheet at all and Settings/Import each scoped their own
+ * variables, so there was nowhere shared to put a class. That is no longer
+ * true: every screen loads this file via Chrome::enqueue(). Keeping the
+ * inline styles now would mean a second copy of the palette in PHP - and
+ * would make the upsell the one component that cannot adapt to the
+ * surface it lands on, which is exactly what broke when Settings became
+ * coloured tiles: a light-grey callout box marooned on a moss card.
+ */
+.tg-badge {
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--tg-lime);
+	color: #14291c;
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	line-height: 1.6;
+	text-transform: uppercase;
+}
+
+/* The Free counterpart is outlined, never filled - it is a label, not an
+   offer, and a second solid pill beside the Pro one would compete with
+   the only badge that is actually selling something. */
+.tg-badge--free {
+	border: 1px solid var(--tg-border);
+	background: transparent;
+	color: var(--tg-dim);
+}
+
+.tg-tile .tg-badge--free {
+	border-color: var(--tg-tile-line);
+	background: var(--tg-tile-inset);
+	color: var(--tg-tile-dim);
+}
+
+.tg-upsell {
+	max-width: 32rem;
+	padding: 1.1em 1.3em;
+	border: 1px dashed var(--tg-border);
+	border-radius: var(--tg-radius);
+	background: var(--tg-sunk);
+}
+
+.tg-upsell__head {
+	display: flex;
+	align-items: center;
+	gap: 0.5em;
+	margin-bottom: 0.5em;
+}
+
+.tg-upsell__head strong {
+	color: var(--tg-text);
+}
+
+.tg-upsell p {
+	margin: 0;
+	color: var(--tg-dim);
+	font-size: 0.92em;
+}
+
+/* On a tile, the dashed light box becomes a dashed inset instead. */
+.tg-tile .tg-upsell {
+	border-color: var(--tg-tile-line);
+	background: var(--tg-tile-inset);
+}
+
+@media (max-width: 782px) {
+	.tg-admin.wrap {
+		margin-right: 0.75rem;
+	}
+
+	.tg-admin__header {
+		flex-wrap: wrap;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tg-admin *,
+	.tg-admin *::before,
+	.tg-admin *::after {
+		transition-duration: 0.01ms !important;
+		animation-duration: 0.01ms !important;
+	}
+}

@@ -1,0 +1,210 @@
+/**
+ * The Settings page - the cards, the icon badges and the toggle switch.
+ *
+ * TOKENS COME FROM admin.css, which every Turgor admin screen loads
+ * first (Chrome::enqueue(), declared as this sheet's dependency so the
+ * order is a fact rather than a coincidence). This file used to open by
+ * redeclaring the same seven custom properties four other stylesheets
+ * also declared; see admin.css's own docblock for what that cost.
+ *
+ * A TWO-COLUMN GRID, NOT A 42rem COLUMN. It was a single narrow column,
+ * which on any real monitor left two thirds of the page empty next to a
+ * stack of cards each holding one switch - the site owner, seeing it: "make it
+ * modern block card". Cards flow into however many columns fit and the
+ * page reads as a settings surface instead of a long receipt.
+ */
+.tg-settings__cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr));
+	gap: 1.25rem;
+	align-items: start;
+	max-width: 78rem;
+}
+
+/* ------------------------------------------------------ the icon badge */
+
+/*
+ * A flat monochrome icon read as unfinished on its own - the same
+ * complaint the overview hero's plain icon list would have earned
+ * without a stat-box around the numbers next to it. A soft colour tile
+ * behind the glyph is what turns "here is an SVG" into "here is a
+ * designed icon", the same device most modern SaaS settings screens
+ * (Stripe's, Notion's) use for exactly this reason.
+ */
+.tg-settings__card h2 svg {
+	box-sizing: content-box;
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	padding: 0.5em;
+	border: 1px solid var(--tg-tile-line);
+	border-radius: var(--tg-radius-sm);
+	background: var(--tg-tile-inset);
+	color: var(--tg-lime);
+}
+
+/* -------------------------------------------------------------- cards */
+
+/*
+ * COLOURED, LIKE THE OVERVIEW'S FEATURE BLOCKS. the site owner: "yes make settings
+ * cards colored too." The ground, border, radius, shadow and white text
+ * all come from .tg-tile in admin.css - this only adds the settings-
+ * specific layout, plus the handful of controls below that have to change
+ * because moss-on-moss is invisible.
+ */
+.tg-settings__card {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+}
+
+/* The switch sits at the card's bottom edge whatever the description
+   above it runs to, so a row of cards has its controls on one line
+   rather than stepped by paragraph length. */
+.tg-settings__card > .tg-toggle,
+.tg-settings__card > form:last-child {
+	margin-top: auto;
+}
+
+.tg-settings__card h2 {
+	display: flex;
+	align-items: center;
+	gap: 0.7rem;
+	margin: 0 0 0.6em;
+	font-size: 1.05rem;
+	/* Heavier than on white - reversed text optically thins. */
+	font-weight: 700;
+	letter-spacing: -0.008em;
+}
+
+.tg-settings__card .description {
+	max-width: 46ch;
+	margin: 0 0 1.25em;
+	font-size: 0.925rem;
+	line-height: 1.6;
+}
+
+/* ------------------------------------------------------------ the toggle */
+
+/*
+ * A submit button styled as a switch, not a checkbox behind a separate Save
+ * button - clicking it changes the setting immediately, the same one-
+ * click-does-one-thing shape as ToolsPage::toggleRoute()'s per-route
+ * buttons and ImportPage's Go-live button.
+ */
+.tg-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.65em;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--tg-tile-dim);
+	font-weight: 600;
+	font-size: 0.9em;
+	cursor: pointer;
+}
+
+.tg-toggle__track {
+	position: relative;
+	width: 3em;
+	height: 1.65em;
+	border: 1px solid var(--tg-tile-line);
+	border-radius: 1em;
+	background: rgba(0, 0, 0, 0.28);
+	box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+	transition: background 0.18s ease;
+}
+
+.tg-toggle__track::after {
+	content: "";
+	position: absolute;
+	top: 0.13em;
+	left: 0.13em;
+	width: 1.33em;
+	height: 1.33em;
+	border-radius: 50%;
+	background: #fff;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+	transition: transform 0.18s cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+
+/* LIME WHEN ON, NOT MOSS. The card is moss now, so the accent that
+   marks "this is switched on" has to be the mark other half - a moss
+   track on a moss card is a switch with no visible states. */
+.tg-toggle--on .tg-toggle__track {
+	border-color: var(--tg-lime);
+	background: var(--tg-lime);
+	box-shadow: 0 0 0 3px rgba(174, 219, 60, 0.18);
+}
+
+.tg-toggle--on .tg-toggle__track::after {
+	transform: translateX(1.35em);
+}
+
+.tg-toggle--on .tg-toggle__label {
+	color: var(--tg-lime);
+}
+
+.tg-toggle:hover .tg-toggle__track {
+	filter: brightness(0.96);
+}
+
+.tg-toggle:focus-visible .tg-toggle__track {
+	outline: 2px solid var(--tg-lime);
+	outline-offset: 2px;
+}
+
+/* --------------------------------------------------------- notifications */
+
+.tg-settings__notification {
+	padding: 1em 1.1em;
+	border-radius: 8px;
+	transition: background 0.15s ease;
+}
+
+.tg-settings__notification:hover {
+	background: var(--tg-tile-inset);
+}
+
+.tg-settings__notification + .tg-settings__notification {
+	margin-top: 0.5em;
+}
+
+.tg-settings__notification-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1em;
+}
+
+/* Colour comes from .tg-admin .tg-tile strong in admin.css - stating it
+   again here would be a second, darker answer that only loses on
+   specificity by luck. */
+.tg-settings__notification-row strong {
+	font-weight: 600;
+}
+
+.tg-settings__advanced {
+	margin-top: 0.85em;
+}
+
+.tg-settings__advanced summary {
+	color: var(--tg-lime);
+	font-weight: 600;
+	font-size: 0.85em;
+	cursor: pointer;
+}
+
+.tg-settings__advanced summary:hover {
+	text-decoration: underline;
+}
+
+.tg-settings__advanced > div {
+	margin-top: 0.85em;
+	padding-top: 0.85em;
+	border-top: 1px solid var(--tg-tile-line);
+}

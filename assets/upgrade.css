@@ -1,0 +1,607 @@
+/**
+ * The Turgor Exam Engine Pro page - where a locked menu item lands.
+ *
+ * TOKENS AND SURFACES COME FROM admin.css, declared as this sheet's
+ * enqueue dependency. .tg-tile carries the moss ground and white text;
+ * this file only lays out what sits on it.
+ *
+ * WHY THIS PAGE IS MOSTLY TILE, UNLIKE EVERY OTHER SCREEN
+ *
+ * The split admin.css sets out is "showcase surfaces are coloured,
+ * working surfaces are white", and this page is entirely showcase - there
+ * is nothing here to type into or administer. It is the one screen in the
+ * plugin that exists to be looked at and decided about, so it gets the
+ * loudest treatment the design system has, and nothing louder invented
+ * specially for it.
+ */
+
+/* ================================================================== lead */
+
+/*
+ * The feature the visitor actually clicked, told at full size: copy on
+ * the left, illustration on the right, CTA under the copy where the eye
+ * finishes rather than floating at the bottom of the card.
+ */
+.tg-upgrade__lead {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 2.5rem;
+	max-width: 76rem;
+	padding: 2.5rem;
+}
+
+.tg-upgrade__lead h2 {
+	margin: 0 0 0.6rem;
+	font-size: 1.75rem;
+	font-weight: 700;
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+
+.tg-upgrade__lead-body {
+	max-width: 46ch;
+	margin: 0 0 1.5rem;
+	font-size: 1.02rem;
+	line-height: 1.6;
+}
+
+.tg-upgrade__points {
+	margin: 0 0 1.75rem;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 0.7rem;
+}
+
+.tg-upgrade__points li {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.7rem;
+	font-size: 0.95rem;
+	line-height: 1.5;
+}
+
+/* Lime tick in its own soft disc - the same device the hero's status
+   checklist uses, so "this is a thing you get" reads the same way on both
+   screens. */
+.tg-upgrade__points svg {
+	box-sizing: content-box;
+	flex-shrink: 0;
+	width: 13px;
+	height: 13px;
+	margin-top: 0.1rem;
+	padding: 0.32em;
+	border-radius: 50%;
+	background: rgba(174, 219, 60, 0.18);
+	color: var(--tg-lime);
+}
+
+.tg-upgrade__art {
+	width: 190px;
+	height: 190px;
+	filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.35));
+}
+
+.tg-upgrade__art svg {
+	width: 100%;
+	height: 100%;
+}
+
+/* ================================================================== hero */
+
+.tg-upgrade__hero {
+	display: grid;
+	grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+	gap: 2.5rem;
+	align-items: center;
+	max-width: 76rem;
+	margin: 0.5rem 0 1rem;
+	padding: 2.5rem;
+	border: 1px solid #3c6b4d;
+	border-radius: 20px;
+	background:
+		radial-gradient(80% 90% at 100% 0%, rgba(174, 219, 60, 0.28) 0%, rgba(174, 219, 60, 0) 60%),
+		linear-gradient(155deg, #25503a 0%, #132a1c 100%);
+	color: #fff;
+	box-shadow: 0 18px 44px rgba(19, 42, 28, 0.32);
+}
+
+.tg-upgrade__eyebrow {
+	display: inline-block;
+	margin: 0 0 0.9rem;
+	padding: 3px 11px;
+	border-radius: 99px;
+	background: var(--tg-lime);
+	color: var(--tg-accent);
+	font-size: 11px;
+	font-weight: 800;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.tg-upgrade__hero h2 {
+	margin: 0 0 0.75rem;
+	color: #fff;
+	font-size: 2.4rem;
+	font-weight: 800;
+	line-height: 1.1;
+	letter-spacing: -0.025em;
+}
+
+.tg-upgrade__hero h2 em {
+	font-style: normal;
+	color: var(--tg-lime);
+}
+
+.tg-upgrade__hero-body {
+	max-width: 48ch;
+	margin: 0 0 1.4rem;
+	color: rgba(255, 255, 255, 0.82);
+	font-size: 1.02rem;
+	line-height: 1.6;
+}
+
+.tg-upgrade__hero-cta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 1.1rem;
+	margin: 0 0 1.3rem;
+}
+
+.tg-upgrade .tg-upgrade__buy {
+	display: inline-block;
+	padding: 0.75rem 1.4rem;
+	border-radius: 9px;
+	background: var(--tg-lime);
+	color: var(--tg-accent);
+	font-size: 15px;
+	font-weight: 800;
+	text-decoration: none;
+	box-shadow: 0 3px 0 #7fa526;
+}
+
+.tg-upgrade .tg-upgrade__buy:hover,
+.tg-upgrade .tg-upgrade__buy:focus {
+	background: #c2ec52;
+	color: var(--tg-accent);
+}
+
+.tg-upgrade .tg-upgrade__ghost {
+	color: #fff;
+	font-weight: 600;
+}
+
+.tg-upgrade .tg-upgrade__ghost:hover,
+.tg-upgrade .tg-upgrade__ghost:focus {
+	color: var(--tg-lime);
+}
+
+.tg-upgrade__promises {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1.25rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tg-upgrade__promises li {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	margin: 0;
+	color: rgba(255, 255, 255, 0.82);
+	font-size: 12.5px;
+}
+
+.tg-upgrade__promises svg {
+	width: 13px;
+	height: 13px;
+	color: var(--tg-lime);
+}
+
+/* ------------------------------------------------- the Exam Mode drawing */
+
+.tg-exam {
+	overflow: hidden;
+	border-radius: 14px;
+	background: #fff;
+	color: #1f2a24;
+	box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+	transform: rotate(-1.5deg);
+}
+
+.tg-exam__bar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 0.6rem 0.9rem;
+	background: #1b3826;
+	color: #fff;
+	font-size: 12px;
+}
+
+.tg-exam__bar b {
+	padding: 2px 8px;
+	border-radius: 6px;
+	background: var(--tg-lime);
+	color: var(--tg-accent);
+	font-variant-numeric: tabular-nums;
+}
+
+.tg-exam__body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 132px;
+	gap: 0.9rem;
+	padding: 0.9rem;
+}
+
+.tg-exam__q small {
+	color: #6b7a71;
+	font-size: 11px;
+}
+
+.tg-exam__q p {
+	margin: 0.3rem 0 0.6rem;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.45;
+}
+
+.tg-exam__opt {
+	display: block;
+	margin-bottom: 0.35rem;
+	padding: 0.35rem 0.55rem;
+	border: 1px solid #dfe4e0;
+	border-radius: 7px;
+	font-size: 12px;
+}
+
+.tg-exam__opt.is-picked {
+	border-color: #1c3b2a;
+	background: #e8f1e9;
+	font-weight: 600;
+}
+
+.tg-exam__actions {
+	display: flex;
+	gap: 0.4rem;
+	margin-top: 0.55rem;
+}
+
+.tg-exam__actions span {
+	padding: 0.3rem 0.6rem;
+	border-radius: 6px;
+	background: #efe7fb;
+	color: #5b3aa6;
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.tg-exam__actions .is-next {
+	background: #1c3b2a;
+	color: #fff;
+}
+
+.tg-exam__palette {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 5px;
+	align-content: start;
+}
+
+.tg-exam__palette span {
+	display: grid;
+	place-items: center;
+	height: 24px;
+	border-radius: 6px;
+	background: #edf0ee;
+	color: #55635b;
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.tg-exam__palette .is-a {
+	background: #00a32a;
+	color: #fff;
+}
+
+.tg-exam__palette .is-n {
+	background: #d63638;
+	color: #fff;
+}
+
+.tg-exam__palette .is-m {
+	background: #7b4fd1;
+	color: #fff;
+}
+
+.tg-exam__palette .is-current {
+	outline: 2px solid #1c3b2a;
+	outline-offset: 1px;
+}
+
+/* ================================================================ add-ons */
+
+.tg-upgrade__addons {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 1.1rem;
+	max-width: 76rem;
+}
+
+.tg-upgrade__addon {
+	position: relative;
+	padding: 1.4rem 1.3rem 1.2rem;
+	border: 1px solid var(--tg-tile-border);
+	border-radius: 16px;
+	background: var(--tg-tile);
+	color: #fff;
+	box-shadow: var(--tg-shadow);
+}
+
+.tg-upgrade__addon-icon {
+	display: grid;
+	place-items: center;
+	width: 42px;
+	height: 42px;
+	margin-bottom: 0.8rem;
+	border-radius: 12px;
+	background: var(--tg-lime);
+	color: var(--tg-accent);
+}
+
+.tg-upgrade__addon-icon svg {
+	width: 22px;
+	height: 22px;
+}
+
+.tg-upgrade__addon em {
+	position: absolute;
+	top: 1.1rem;
+	right: 1.1rem;
+	color: var(--tg-lime);
+	font-size: 10.5px;
+	font-style: normal;
+	font-weight: 800;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.tg-upgrade__addon h3 {
+	margin: 0;
+	color: #fff;
+	font-size: 1.2rem;
+	font-weight: 800;
+}
+
+.tg-upgrade__addon p {
+	margin: 0.2rem 0 0.9rem;
+	color: var(--tg-lime);
+	font-weight: 600;
+}
+
+.tg-upgrade__addon ul,
+.tg-upgrade__other ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tg-upgrade__addon li {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.5rem;
+	margin: 0;
+	padding: 0.28rem 0;
+	color: rgba(255, 255, 255, 0.88);
+	font-size: 13px;
+	line-height: 1.45;
+}
+
+.tg-upgrade__addon li svg {
+	flex-shrink: 0;
+	width: 13px;
+	height: 13px;
+	margin-top: 0.15rem;
+	color: var(--tg-lime);
+}
+
+/* ================================================================ others */
+
+.tg-upgrade__others {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 1.1rem;
+	max-width: 76rem;
+	margin-top: 1.1rem;
+	align-items: start;
+}
+
+.tg-upgrade .tg-upgrade__other {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	padding: 1.2rem;
+	border: 1px solid var(--tg-border);
+	border-radius: 14px;
+	background: var(--tg-surface);
+	box-shadow: var(--tg-shadow);
+	color: var(--tg-text);
+	text-decoration: none;
+	transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.tg-upgrade .tg-upgrade__other:hover,
+.tg-upgrade .tg-upgrade__other:focus {
+	border-color: var(--tg-accent);
+	transform: translateY(-2px);
+	box-shadow: 0 10px 26px rgba(22, 48, 31, 0.14);
+	color: var(--tg-text);
+}
+
+/* The illustrations are drawn for the moss ground, so each sits on a
+   small moss square rather than straight on the white card. */
+.tg-upgrade__other-art {
+	display: grid;
+	place-items: center;
+	width: 56px;
+	height: 56px;
+	padding: 8px;
+	box-sizing: border-box;
+	border-radius: 14px;
+	background: var(--tg-tile);
+}
+
+.tg-upgrade__other-art svg {
+	width: 100%;
+	height: 100%;
+}
+
+.tg-upgrade__other h3 {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 700;
+}
+
+.tg-upgrade__other p {
+	margin: 0;
+	color: var(--tg-dim);
+	font-size: 0.9rem;
+	line-height: 1.55;
+}
+
+.tg-upgrade__other li {
+	position: relative;
+	margin: 0;
+	padding: 0.2rem 0 0.2rem 1.2rem;
+	font-size: 12.5px;
+}
+
+.tg-upgrade__other li::before {
+	content: "\2713";
+	position: absolute;
+	left: 0;
+	color: var(--tg-good);
+	font-weight: 800;
+}
+
+/* ================================================================= steps */
+
+.tg-upgrade__steps {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 1.1rem;
+	max-width: 76rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tg-upgrade__steps li {
+	margin: 0;
+	padding: 1.1rem 1.2rem;
+	border: 1px dashed var(--tg-border);
+	border-radius: 14px;
+	background: var(--tg-sunk);
+}
+
+.tg-upgrade__steps span {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	margin-bottom: 0.5rem;
+	border-radius: 50%;
+	background: var(--tg-accent);
+	color: var(--tg-lime);
+	font-weight: 800;
+}
+
+.tg-upgrade__steps strong {
+	display: block;
+	font-size: 14px;
+}
+
+.tg-upgrade__steps p {
+	margin: 0.2rem 0 0;
+	color: var(--tg-dim);
+	font-size: 12.5px;
+}
+
+/* ================================================================= close */
+
+/* The last word: one dark band with the button, so the page ends on the
+   decision rather than trailing off. */
+.tg-upgrade__close {
+	max-width: 76rem;
+	margin-top: 2rem;
+	padding: 2.2rem 2.25rem;
+	border-radius: 20px;
+	background:
+		radial-gradient(60% 120% at 50% 0%, rgba(174, 219, 60, 0.25) 0%, rgba(174, 219, 60, 0) 60%),
+		linear-gradient(160deg, #25503a 0%, #132a1c 100%);
+	color: #fff;
+	text-align: center;
+}
+
+.tg-upgrade__close h2 {
+	margin: 0 0 0.5rem;
+	color: #fff;
+	font-size: 1.6rem;
+	font-weight: 800;
+	letter-spacing: -0.015em;
+}
+
+.tg-upgrade__close p {
+	max-width: 58ch;
+	margin: 0 auto 1.4rem;
+	color: rgba(255, 255, 255, 0.8);
+	line-height: 1.6;
+}
+
+@media (max-width: 1100px) {
+	.tg-upgrade__hero {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.tg-upgrade__addons,
+	.tg-upgrade__steps {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.tg-upgrade__others {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 860px) {
+	.tg-upgrade__others {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.tg-upgrade__hero {
+		padding: 1.6rem;
+	}
+
+	.tg-upgrade__hero h2 {
+		font-size: 1.8rem;
+	}
+
+	.tg-upgrade__lead {
+		grid-template-columns: 1fr;
+		padding: 1.75rem;
+	}
+
+	/* Illustration first would push the copy below the fold on a phone,
+	   and the copy is the part that sells. */
+	.tg-upgrade__art {
+		order: -1;
+		width: 140px;
+		height: 140px;
+	}
+}

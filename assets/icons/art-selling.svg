@@ -1,0 +1,16 @@
+<svg aria-hidden="true" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+	<!-- Selling: a course card with a price tag. Lime on moss, drawn for a
+	     .tg-tile ground - see admin.css. -->
+	<rect x="18" y="26" width="66" height="52" rx="7" fill="#ffffff" opacity="0.08"/>
+	<rect x="18" y="26" width="66" height="52" rx="7" fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="1.5"/>
+	<rect x="27" y="36" width="48" height="5" rx="2.5" fill="#ffffff" opacity="0.5"/>
+	<rect x="27" y="47" width="34" height="5" rx="2.5" fill="#ffffff" opacity="0.28"/>
+	<rect x="27" y="58" width="40" height="5" rx="2.5" fill="#ffffff" opacity="0.28"/>
+
+	<!-- The tag, overlapping the card's corner so the two read as one object. -->
+	<g transform="rotate(-18 78 74)">
+		<path d="M62 62h26a6 6 0 0 1 6 6v26a6 6 0 0 1-6 6H62a6 6 0 0 1-6-6V68a6 6 0 0 1 6-6Z" fill="#AEDB3C"/>
+		<circle cx="68" cy="74" r="4.2" fill="#1C3B2A"/>
+		<path d="M66 88h18M66 95h12" stroke="#1C3B2A" stroke-width="3.4" stroke-linecap="round"/>
+	</g>
+</svg>

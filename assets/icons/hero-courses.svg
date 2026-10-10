@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+	<defs>
+		<linearGradient id="lbHeroTop" x1="0" y1="0" x2="1" y2="1">
+			<stop offset="0" stop-color="#3d6b4e"/>
+			<stop offset="1" stop-color="#1c3b2a"/>
+		</linearGradient>
+		<linearGradient id="lbHeroMid" x1="0" y1="0" x2="1" y2="1">
+			<stop offset="0" stop-color="#dcedc4"/>
+			<stop offset="1" stop-color="#c3e08a"/>
+		</linearGradient>
+		<linearGradient id="lbHeroBack" x1="0" y1="0" x2="1" y2="1">
+			<stop offset="0" stop-color="#eaf3ea"/>
+			<stop offset="1" stop-color="#dcedc4"/>
+		</linearGradient>
+	</defs>
+
+	<!-- Three stacked course layers, the same "content stack" motif as
+	     dashboard.svg, sized up as a hero illustration rather than a menu
+	     glyph. -->
+	<path fill="url(#lbHeroBack)" d="M80 118 20 96v14l60 22 60-22V96l-60 22Z"/>
+	<path fill="url(#lbHeroMid)" d="M80 94 20 72v14l60 22 60-22V72l-60 22Z"/>
+	<path fill="url(#lbHeroTop)" d="M80 20 20 44l60 24 60-24-60-24Z"/>
+
+	<!-- Play button, centred on the top layer. -->
+	<circle cx="80" cy="44" r="19" fill="#fff"/>
+	<circle cx="80" cy="44" r="19" fill="none" stroke="#1c3b2a" stroke-width="2"/>
+	<path fill="#1c3b2a" d="M74 35.5v17l15-8.5-15-8.5Z"/>
+</svg>

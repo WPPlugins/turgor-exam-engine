@@ -1,0 +1,14 @@
+<svg aria-hidden="true" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+	<!-- Certificates: a sheet with a seal and ribbon. -->
+	<rect x="22" y="18" width="62" height="74" rx="6" fill="#ffffff" opacity="0.08"/>
+	<rect x="22" y="18" width="62" height="74" rx="6" fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="1.5"/>
+	<rect x="33" y="31" width="40" height="4.5" rx="2.25" fill="#ffffff" opacity="0.5"/>
+	<rect x="33" y="43" width="30" height="4.5" rx="2.25" fill="#ffffff" opacity="0.26"/>
+	<rect x="33" y="54" width="36" height="4.5" rx="2.25" fill="#ffffff" opacity="0.26"/>
+
+	<!-- Seal, bottom-right, breaking the sheet's edge. -->
+	<circle cx="82" cy="78" r="19" fill="#AEDB3C"/>
+	<circle cx="82" cy="78" r="19" fill="none" stroke="#1C3B2A" stroke-opacity="0.22" stroke-width="1.5"/>
+	<path d="M75 78.5l4.6 4.6 9.4-9.6" fill="none" stroke="#1C3B2A" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+	<path d="M74 94l-6 14 10-4 6 6 4-14Z" fill="#7FB021"/>
+</svg>

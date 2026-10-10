@@ -1,0 +1,289 @@
+/*
+ * The student profile: stats, streak, activity, score distribution, courses,
+ * and quiz-performance leaderboards.
+ *
+ * INHERITS RATHER THAN DECLARES, same rule as course-page.css - no font
+ * family, no font size, no colour on body text. This markup lands inside
+ * somebody's theme. Every accent here is currentColor at reduced opacity via
+ * color-mix(), so a heat-map cell or a distribution bar reads correctly on a
+ * dark theme as well as a light one without a single hex value in this file.
+ */
+
+.tg-profile {
+    margin: 1.5rem 0;
+}
+
+.tg-profile > * + * {
+    margin-top: 2rem;
+}
+
+.tg-profile h3 {
+    font-size: 1em;
+    font-weight: 600;
+    margin: 0 0 0.75rem;
+}
+
+.tg-profile__empty {
+    opacity: 0.75;
+}
+
+/* ---------------------------------------------------------------
+   Stat tiles + streak
+   --------------------------------------------------------------- */
+
+.tg-profile__stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+    gap: 0.75rem;
+    margin: 0;
+}
+
+.tg-profile__stat {
+    padding: 0.9rem 1rem;
+    border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+    border-radius: 8px;
+}
+
+.tg-profile__stat dt {
+    font-size: 0.8em;
+    opacity: 0.7;
+}
+
+.tg-profile__stat dd {
+    margin: 0.2rem 0 0;
+    font-size: 1.4em;
+    font-weight: 600;
+}
+
+.tg-profile__streaks {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+}
+
+.tg-profile__streak {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    padding: 0.4rem 0.85rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+/* An active streak (today or yesterday) earns a slightly stronger fill -
+   the same "still going" signal a lit icon gives elsewhere on the web,
+   without introducing a colour this stylesheet has no business choosing. */
+.tg-profile__streak--active {
+    background: color-mix(in srgb, currentColor 16%, transparent);
+    font-weight: 600;
+}
+
+.tg-profile__streak-value {
+    font-size: 1.1em;
+    font-weight: 700;
+}
+
+.tg-profile__streak-label {
+    font-size: 0.8em;
+    opacity: 0.75;
+}
+
+/* ---------------------------------------------------------------
+   Activity heatmap
+   --------------------------------------------------------------- */
+
+.tg-profile__heat-grid {
+    display: flex;
+    gap: 3px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+}
+
+.tg-profile__heat-week {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.tg-profile__heat-day {
+    width: 11px;
+    height: 11px;
+    border-radius: 2px;
+    background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.tg-profile__heat-day[data-level="1"] { background: color-mix(in srgb, currentColor 30%, transparent); }
+.tg-profile__heat-day[data-level="2"] { background: color-mix(in srgb, currentColor 55%, transparent); }
+.tg-profile__heat-day[data-level="3"] { background: color-mix(in srgb, currentColor 85%, transparent); }
+
+.tg-profile__heat-legend {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-top: 0.6rem;
+    font-size: 0.75em;
+    opacity: 0.75;
+}
+
+.tg-profile__heat-legend .tg-profile__heat-day {
+    width: 10px;
+    height: 10px;
+}
+
+/* ---------------------------------------------------------------
+   Score distribution
+   --------------------------------------------------------------- */
+
+.tg-profile__dist-row {
+    display: grid;
+    grid-template-columns: 5.5rem 1fr 2rem;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.3rem 0;
+    font-size: 0.9em;
+}
+
+.tg-profile__dist-label {
+    opacity: 0.8;
+}
+
+.tg-profile__dist-track {
+    height: 0.55rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    overflow: hidden;
+}
+
+.tg-profile__dist-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: color-mix(in srgb, currentColor 55%, transparent);
+}
+
+.tg-profile__dist-count {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.75;
+}
+
+/* ---------------------------------------------------------------
+   Courses (lesson progress) - unchanged shape, declared here now
+   --------------------------------------------------------------- */
+
+.tg-profile__courses {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.tg-profile__course {
+    padding: 0.85rem 0;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.tg-profile__course:last-child {
+    border-bottom: none;
+}
+
+.tg-profile__course-title {
+    font-weight: 600;
+}
+
+.tg-profile__bar {
+    height: 0.5rem;
+    margin: 0.5rem 0 0.35rem;
+    border-radius: 999px;
+    overflow: hidden;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.tg-profile__bar span {
+    display: block;
+    height: 100%;
+    background: currentColor;
+}
+
+.tg-profile__course-progress {
+    font-size: 0.85em;
+    opacity: 0.75;
+}
+
+/* ---------------------------------------------------------------
+   Quiz performance + leaderboard
+   --------------------------------------------------------------- */
+
+.tg-profile__course-performance {
+    padding: 1rem 0;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.tg-profile__course-performance:last-child {
+    border-bottom: none;
+}
+
+.tg-profile__course-performance h4 {
+    font-size: 1em;
+    font-weight: 600;
+    margin: 0;
+}
+
+.tg-profile__perf-line {
+    margin: 0.2rem 0 0.75rem;
+    font-size: 0.9em;
+    opacity: 0.75;
+}
+
+.tg-profile__rank-list {
+    list-style: none;
+    counter-reset: none;
+    margin: 0;
+    padding: 0;
+}
+
+.tg-profile__rank-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.4rem 0.5rem;
+    border-radius: 6px;
+}
+
+.tg-profile__rank-row--you {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    font-weight: 600;
+}
+
+.tg-profile__rank {
+    flex: 0 0 1.5rem;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.6;
+}
+
+.tg-profile__rank-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tg-profile__rank-score {
+    flex: 0 0 auto;
+    font-variant-numeric: tabular-nums;
+}
+
+.tg-profile__your-rank {
+    margin: 0.5rem 0 0;
+    font-size: 0.85em;
+    opacity: 0.75;
+}
+
+/* ---------------------------------------------------------------
+   Anonymous
+   --------------------------------------------------------------- */
+
+.tg-profile--anonymous {
+    padding: 1.5rem;
+    border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+    border-radius: 8px;
+}

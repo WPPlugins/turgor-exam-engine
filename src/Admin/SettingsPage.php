@@ -1,0 +1,518 @@
+<?php
+declare(strict_types=1);
+
+namespace Turgor\LMS\Admin;
+
+if (! defined('ABSPATH')) {
+    exit;
+}
+
+use Turgor\LMS\Access\FreeCourseAccess;
+use Turgor\LMS\Assets;
+use Turgor\LMS\Content\SignIn;
+use Turgor\LMS\Render\Kses;
+use Turgor\LMS\Render\ProUpsell;
+use Turgor\LMS\Write\CompletionRules;
+use Turgor\LMS\Write\Notifications;
+use Throwable;
+
+/**
+ * One page for the switches an admin comes back to - as opposed to Tools (a
+ * diagnostic console visited during migration) and Import (a wizard walked
+ * through once). the site owner: "create a setting menu and put different settings
+ * under them in a nice modern ui and button."
+ *
+ * EVERY TOGGLE IS ITS OWN SINGLE-CLICK FORM, not a checkbox behind one
+ * shared Save button - the same reasoning ToolsPage::toggleRoute()'s own
+ * docblock gives for one-button-one-change: there is no unsaved state for a
+ * page reload to silently discard, and a screenshot of the page always
+ * matches what is actually configured.
+ *
+ * THE WORKER METHODS ARE NOT HERE. CompletionRules::setQuizGate() stays
+ * exactly where it already is, tested - this only calls it.
+ *
+ * PLAY BILLING MOVED TO TURGOR LMS PRO - same 'turgee_lms_play_billing_settings_ui'
+ * action and 'turgee_lms_play_billing_action_*' filters ImportPage's own "Go
+ * live" step uses, so a Free-only install shows "Requires Turgor Exam Engine Pro"
+ * here instead of a fatal. See renderPlayBilling() and requirePro().
+ *
+ * SHARES SetupPage::NONCE_ACTION rather than inventing a second nonce
+ * domain: Turgor Exam Engine Pro's own Play Billing forms are rendered inline on
+ * this page (via the action above) and post back into this page's own
+ * maybeHandleAction(), so using a different nonce for its OWN toggles would
+ * mean checking two different nonce actions depending which form on this
+ * one page was submitted. Pro's PlayBillingSettings::NONCE_ACTION is the
+ * same string, kept in sync by hand rather than a shared constant, since
+ * Free must never import a Pro class.
+ */
+final class SettingsPage
+{
+    private const SLUG       = 'turgee-settings';
+    private const CAPABILITY = 'manage_options';
+
+    public static function slug(): string
+    {
+        return self::SLUG;
+    }
+
+    public static function boot(): void
+    {
+        add_action('admin_enqueue_scripts', [self::class, 'enqueue']);
+    }
+
+    public static function enqueue(string $hook): void
+    {
+        if (strpos($hook, self::SLUG) === false) {
+            return;
+        }
+
+        Chrome::enqueue();
+
+        wp_enqueue_style(
+            'turgee-settings',
+            Assets::url() . 'settings.css',
+            [Chrome::HANDLE],
+            Assets::version('settings.css')
+        );
+    }
+
+    public static function render(): void
+    {
+        if (! current_user_can(self::CAPABILITY)) {
+            wp_die(esc_html__('You do not have permission to view this page.', 'turgor-exam-engine'));
+        }
+
+        $notice = self::maybeHandleAction();
+
+        echo '<div class="wrap tg-admin tg-settings">';
+
+        echo wp_kses(
+            Chrome::header(
+                __('Settings', 'turgor-exam-engine'),
+                'gear',
+                __(
+                    'Sitewide behaviour for course completion, free courses, sign-in links and student email. Every switch here takes effect the moment you click it.',
+                    'turgor-exam-engine'
+                )
+            ),
+            Kses::allowed()
+        );
+
+        if ($notice !== '') {
+            echo wp_kses($notice, Kses::allowed());
+        }
+
+        // A grid, not a stack - see settings.css's .tg-settings__cards for
+        // why a single narrow column was the wrong shape for a page of
+        // one-switch cards.
+        echo '<div class="tg-settings__cards">';
+
+        self::renderContentProtection();
+        self::renderCourseCompletion();
+        self::renderFreeCourses();
+        self::renderSignInLink();
+        self::renderNotifications();
+        self::renderEnrollmentNotification();
+        self::renderPlayBilling();
+
+        echo '</div>';
+
+        echo '</div>';
+    }
+
+    private static function maybeHandleAction(): string
+    {
+        if (! isset($_POST['turgee_action'], $_POST['_wpnonce'])) {
+            return '';
+        }
+
+        if (! current_user_can(self::CAPABILITY)) {
+            return '';
+        }
+
+        if (wp_verify_nonce(sanitize_key(wp_unslash($_POST['_wpnonce'])), SetupPage::NONCE_ACTION) === false) {
+            return '<div class="notice notice-error"><p>'
+                . esc_html__('Security check failed. Reload the page and try again.', 'turgor-exam-engine')
+                . '</p></div>';
+        }
+
+        $action = sanitize_key(wp_unslash($_POST['turgee_action']));
+
+        $known = [
+            'content-protection', 'quiz-gate', 'free-auto-enroll', 'sign-in-link', 'play-settings', 'play-link',
+            'notify-quiz-passed', 'notify-quiz-failed',
+            'notify-template-quiz-passed', 'notify-template-quiz-failed',
+            'notify-enrollment', 'notify-template-enrollment',
+        ];
+
+        if (! in_array($action, $known, true)) {
+            return '';
+        }
+
+        // Every field any of the forms on this page posts, read and
+        // sanitized once here, after the nonce and capability checks above.
+        $enabled = isset($_POST['turgee_enabled']) && sanitize_key(wp_unslash($_POST['turgee_enabled'])) === '1';
+        $text    = static fn (string $key): string => isset($_POST[$key])
+            ? sanitize_text_field(wp_unslash($_POST[$key]))
+            : '';
+
+        try {
+            $output = match ($action) {
+                // Content protection is a Turgor Exam Engine Pro feature; Pro
+                // answers this filter, and null means Pro is not active.
+                'content-protection' => self::requirePro(apply_filters(
+                    'turgee_lms_content_protection_action',
+                    null,
+                    $enabled
+                )),
+                'quiz-gate'           => self::toggleQuizGate($enabled),
+                'free-auto-enroll'    => self::toggleFreeAutoEnroll($enabled),
+                'sign-in-link'        => self::saveSignInLink($text('turgee_sign_in_url'), $text('turgee_sign_in_class')),
+                // Play Billing moved to Turgor Exam Engine Pro - see the matching
+                // 'turgee_lms_play_billing_settings_ui' hook in renderPlayBilling().
+                // Pro's own bootstrap filters these to the real result;
+                // null means Pro is not active.
+                'play-settings' => self::requirePro(apply_filters(
+                    'turgee_lms_play_billing_action_play-settings',
+                    null,
+                    $text('turgee_play_package_name'),
+                    $text('turgee_play_key_file')
+                )),
+                'play-link' => self::requirePro(apply_filters(
+                    'turgee_lms_play_billing_action_play-link',
+                    null,
+                    isset($_POST['turgee_play_group']) ? absint($_POST['turgee_play_group']) : 0,
+                    $text('turgee_play_sku')
+                )),
+                'notify-quiz-passed' => self::toggleNotification('quiz_passed', $enabled),
+                'notify-quiz-failed' => self::toggleNotification('quiz_failed', $enabled),
+                'notify-template-quiz-passed' => self::saveNotificationTemplate('quiz_passed', $text('turgee_subject'), self::textarea('turgee_body')),
+                'notify-template-quiz-failed' => self::saveNotificationTemplate('quiz_failed', $text('turgee_subject'), self::textarea('turgee_body')),
+                'notify-enrollment' => self::toggleNotification('enrollment_granted', $enabled),
+                'notify-template-enrollment' => self::saveNotificationTemplate('enrollment_granted', $text('turgee_subject'), self::textarea('turgee_body')),
+            };
+        } catch (Throwable $e) {
+            return '<div class="notice notice-error"><p>' . esc_html($e->getMessage()) . '</p></div>';
+        }
+
+        return '<div class="notice notice-success"><p>' . esc_html($output) . '</p></div>';
+    }
+
+    private static function saveSignInLink(string $url, string $class): string
+    {
+        SignIn::save($url, $class);
+
+        return __('Sign-in link saved.', 'turgor-exam-engine');
+    }
+
+    /**
+     * See Content\SignIn: Turgor has no login system of its own, so where
+     * its Sign in buttons go is the site's choice, not wp-login.php.
+     */
+    private static function renderSignInLink(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Sign-in link', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'Where the Sign in buttons on course, lesson and quiz pages send visitors. Leave the address blank to use the WordPress login. If you use a login plugin or your own login page, enter its address - the page to return to is added as redirect_to, or put {return} where your login system expects it. If your login plugin opens a popup from a CSS class, enter that class too; the address stays as a fallback.',
+            'turgor-exam-engine'
+        ) . '</p>';
+        echo '<form method="post">';
+        wp_nonce_field(SetupPage::NONCE_ACTION);
+        echo '<input type="hidden" name="turgee_action" value="sign-in-link">';
+        printf(
+            '<p><label>%s<br><input type="text" name="turgee_sign_in_url" value="%s" class="large-text" placeholder="%s"></label></p>',
+            esc_html__('Sign-in page address', 'turgor-exam-engine'),
+            esc_attr(SignIn::configuredUrl()),
+            esc_attr(wp_login_url())
+        );
+        printf(
+            '<p><label>%s<br><input type="text" name="turgee_sign_in_class" value="%s" class="regular-text"></label></p>',
+            esc_html__('Extra CSS class (optional, for popup login plugins)', 'turgor-exam-engine'),
+            esc_attr(SignIn::configuredClass())
+        );
+        echo '<p><button type="submit" class="button">' . esc_html__('Save sign-in link', 'turgor-exam-engine') . '</button></p>';
+        echo '</form>';
+        echo '</section>';
+    }
+
+    private static function toggleFreeAutoEnroll(bool $enabled): string
+    {
+        FreeCourseAccess::setEnabled($enabled);
+
+        return $enabled
+            ? __(
+                'Free courses now open for any signed-in student, with no Enroll click. Their enrolment is recorded the first time they open a lesson or quiz.',
+                'turgor-exam-engine'
+            )
+            : __('Free courses are back to needing an Enroll click.', 'turgor-exam-engine');
+    }
+
+    /**
+     * See FreeCourseAccess for why this exists: an app with no Enroll button
+     * of its own could otherwise only show a free course as free by making
+     * it Open, which also drops the sign-in on the website.
+     */
+    private static function renderFreeCourses(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Free courses', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'Let any signed-in student open a course set to Restricted + Free straight away, on the website and in the app, without clicking Enroll. The enrolment is recorded the first time they open a lesson or quiz. Off by default: normally a free course asks the student to enrol. Visitors who are not signed in are still asked to sign in.',
+            'turgor-exam-engine'
+        ) . '</p>';
+        self::toggleForm('free-auto-enroll', FreeCourseAccess::enabled());
+        echo '</section>';
+    }
+
+    private static function toggleQuizGate(bool $enabled): string
+    {
+        CompletionRules::setQuizGate($enabled);
+
+        return $enabled
+            ? __(
+                'Done. A lesson with a quiz can now only be marked complete once that quiz is passed.',
+                'turgor-exam-engine'
+            )
+            : __('Done. Lessons can be marked complete without passing their quiz.', 'turgor-exam-engine');
+    }
+
+    private const NOTIFICATION_LABELS = [
+        'quiz_passed'        => 'Quiz passed',
+        'quiz_failed'        => 'Quiz not passed',
+        'enrollment_granted' => 'New course access',
+    ];
+
+    private static function toggleNotification(string $event, bool $enabled): string
+    {
+        Notifications::setEnabled($event, $enabled);
+
+        $label = self::NOTIFICATION_LABELS[$event] ?? $event;
+
+        return $enabled
+            ? sprintf(
+                /* translators: %s: the event's label, e.g. "Quiz passed" */
+                __('"%s" emails are now on.', 'turgor-exam-engine'),
+                $label
+            )
+            : sprintf(
+                /* translators: %s: the event's label, e.g. "Quiz passed" */
+                __('"%s" emails are now off.', 'turgor-exam-engine'),
+                $label
+            );
+    }
+
+    private static function saveNotificationTemplate(string $event, string $subject, string $body): string
+    {
+        Notifications::setTemplate($event, $subject, $body);
+
+        return __('Email text saved.', 'turgor-exam-engine');
+    }
+
+    /**
+     * A multi-line plain-text field (the notification email body). Only
+     * called from maybeHandleAction(), after its nonce check.
+     */
+    private static function textarea(string $key): string
+    {
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in maybeHandleAction() before this is reached
+        return isset($_POST[$key]) ? sanitize_textarea_field(wp_unslash($_POST[$key])) : '';
+    }
+
+    /**
+     * Content protection lives in Turgor Exam Engine Pro. Pro renders its own
+     * switch through 'turgee_lms_content_protection_settings_ui'; without Pro
+     * this card only says where the feature comes from.
+     */
+    private static function renderContentProtection(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Content protection', 'turgor-exam-engine') . '</h2>';
+
+        if (has_action('turgee_lms_content_protection_settings_ui')) {
+            do_action('turgee_lms_content_protection_settings_ui');
+        } else {
+            echo wp_kses(
+                ProUpsell::callout(
+                    __('Content protection', 'turgor-exam-engine'),
+                    __('Turn on copy, right-click and drag protection for lesson and quiz text.', 'turgor-exam-engine')
+                ),
+                Kses::allowed()
+            );
+        }
+
+        echo '</section>';
+    }
+
+    private static function renderCourseCompletion(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Course completion', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'Require a lesson\'s own quiz to be passed before the lesson itself can be marked complete. Off by default. On a site that already has students, turning this on can stop some of them completing lessons - the "Who would quiz gating stop?" check in Advanced tools lists them first.',
+            'turgor-exam-engine'
+        ) . '</p>';
+        self::toggleForm('quiz-gate', CompletionRules::quizGateEnabled());
+        echo '</section>';
+    }
+
+    /**
+     * The gap the parity audit named directly: "only certificate emails
+     * exist; no rule-based 'email on quiz fail' type engine." See
+     * Notifications' own docblock for why this covers exactly two events
+     * rather than every LMS moment at once.
+     */
+    private static function renderNotifications(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Quiz result emails', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'Email a student the moment their quiz is graded. Off by default.',
+            'turgor-exam-engine'
+        ) . '</p>';
+
+        $quizTags = '{student_name} {quiz_title} {percent} {score} {max_score} {site_name}';
+
+        self::renderNotificationEvent(
+            'quiz_passed',
+            'notify-quiz-passed',
+            'notify-template-quiz-passed',
+            __('When a student passes a quiz', 'turgor-exam-engine'),
+            $quizTags
+        );
+        self::renderNotificationEvent(
+            'quiz_failed',
+            'notify-quiz-failed',
+            'notify-template-quiz-failed',
+            __('When a student does not pass a quiz', 'turgor-exam-engine'),
+            $quizTags
+        );
+
+        echo '</section>';
+    }
+
+    /**
+     * enrollment_granted fires from EntitlementGrant::grant() - the one
+     * place a live purchase (WooCommerce or Google Play, today) actually
+     * turns into course access, regardless of which of those two was
+     * used. See Notifications' own docblock for what this deliberately
+     * does not cover (bulk migration import, and an admin retroactively
+     * adding a course to a product).
+     */
+    private static function renderEnrollmentNotification(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Enrollment emails', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'Email a student the moment they gain access to a course - by enrolling, by an admin adding them, or by a purchase. Off by default.',
+            'turgor-exam-engine'
+        ) . '</p>';
+
+        self::renderNotificationEvent(
+            'enrollment_granted',
+            'notify-enrollment',
+            'notify-template-enrollment',
+            __('When a student gains access to a course', 'turgor-exam-engine'),
+            '{student_name} {course_titles} {site_name}'
+        );
+
+        echo '</section>';
+    }
+
+    private static function renderNotificationEvent(
+        string $event,
+        string $toggleAction,
+        string $templateAction,
+        string $label,
+        string $mergeTagsHint
+    ): void {
+        echo '<div class="tg-settings__notification">';
+        printf('<div class="tg-settings__notification-row"><strong>%s</strong>', esc_html($label));
+        self::toggleForm($toggleAction, Notifications::enabled($event));
+        echo '</div>';
+
+        $template = Notifications::template($event);
+
+        echo '<details class="tg-settings__advanced">'
+            . '<summary>' . esc_html__('Customise the email', 'turgor-exam-engine') . '</summary>'
+            . '<div>';
+        echo '<form method="post">';
+        wp_nonce_field(SetupPage::NONCE_ACTION);
+        printf('<input type="hidden" name="turgee_action" value="%s">', esc_attr($templateAction));
+        printf(
+            '<p><label>%s<br><input type="text" name="turgee_subject" value="%s" class="large-text"></label></p>',
+            esc_html__('Subject', 'turgor-exam-engine'),
+            esc_attr($template['subject'])
+        );
+        printf(
+            '<p><label>%s<br><textarea name="turgee_body" rows="5" class="large-text">%s</textarea></label></p>',
+            esc_html__('Body', 'turgor-exam-engine'),
+            esc_textarea($template['body'])
+        );
+        printf(
+            '<p class="description">%s %s</p>',
+            esc_html__('Available in either field:', 'turgor-exam-engine'),
+            esc_html($mergeTagsHint)
+        );
+        echo '<p><button type="submit" class="button">' . esc_html__('Save email text', 'turgor-exam-engine') . '</button></p>';
+        echo '</form>';
+        echo '</div></details>';
+        echo '</div>';
+    }
+
+    /**
+     * No heading of its own here, unlike the other cards - Turgor Exam Engine Pro's
+     * PlayBillingSettings::render() already prints "Google Play Billing
+     * settings" and "Link a Play SKU to a course group" as their own
+     * headings. Requires Turgor Exam Engine Pro - see the class docblock.
+     */
+    private static function renderPlayBilling(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        if (has_action('turgee_lms_play_billing_settings_ui')) {
+            do_action('turgee_lms_play_billing_settings_ui');
+        } else {
+            echo wp_kses(
+                ProUpsell::callout(
+                    __('Google Play Billing', 'turgor-exam-engine'),
+                    __('Sell course access inside your Android app with Google Play payments.', 'turgor-exam-engine')
+                ),
+                Kses::allowed()
+            );
+        }
+        echo '</section>';
+    }
+
+    /**
+     * A Pro-only filter (turgee_lms_play_billing_action_*) returned null,
+     * meaning nothing answered it - Turgor Exam Engine Pro is not active. Thrown
+     * rather than returned so maybeHandleAction()'s existing try/catch
+     * renders it the same way any other action failure shows up.
+     */
+    private static function requirePro(?string $result): string
+    {
+        if ($result === null) {
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, never echoed directly
+            throw new \RuntimeException(__('Requires Turgor Exam Engine Pro.', 'turgor-exam-engine'));
+        }
+
+        return $result;
+    }
+
+    private static function toggleForm(string $action, bool $enabled): void
+    {
+        echo '<form method="post">';
+        wp_nonce_field(SetupPage::NONCE_ACTION);
+        printf('<input type="hidden" name="turgee_action" value="%s">', esc_attr($action));
+        printf('<input type="hidden" name="turgee_enabled" value="%s">', $enabled ? '0' : '1');
+        printf(
+            '<button type="submit" class="tg-toggle %s">'
+                . '<span class="tg-toggle__track"></span>'
+                . '<span class="tg-toggle__label">%s</span>'
+                . '</button>',
+            $enabled ? 'tg-toggle--on' : 'tg-toggle--off',
+            $enabled ? esc_html__('On', 'turgor-exam-engine') : esc_html__('Off', 'turgor-exam-engine')
+        );
+        echo '</form>';
+    }
+}

@@ -1,0 +1,94 @@
+/*
+ * The course catalog (`[turgee_courses]`) - a plain card grid.
+ *
+ * ITS OWN STYLESHEET, NOT course-page.css
+ *
+ * course-page.css is enqueued only on the four post types that carry
+ * LearnDash's widget markup (course/lesson/topic/quiz), because that markup
+ * only ever appears there. This shortcode is meant to go on ANY page - that
+ * is the whole point of a shortcode - so it needs its own conditional
+ * enqueue keyed on the shortcode actually being present, not on post type.
+ *
+ * INHERITS RATHER THAN DECLARES, same rule as course-page.css: no font
+ * family, no font size, no colour on body text - only currentColor at
+ * reduced opacity, so this reads correctly inside whatever theme it lands
+ * in rather than looking like a plugin bolted on top of one.
+ */
+
+.tg-catalog {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 1.5rem;
+    margin: 1.5rem 0;
+    padding: 0;
+    list-style: none;
+}
+
+.tg-catalog__card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.tg-catalog__link {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    text-decoration: none;
+    color: inherit;
+}
+
+.tg-catalog__thumb {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+}
+
+.tg-catalog__title {
+    margin: 0.9rem 0.9rem 0.4rem;
+    font-size: 1.05em;
+}
+
+.tg-catalog__excerpt {
+    margin: 0 0.9rem 0.9rem;
+    opacity: 0.75;
+    font-size: 0.9em;
+}
+
+.tg-catalog__price {
+    margin: 0 0.9rem 0.6rem;
+    font-size: 0.9em;
+}
+
+.tg-catalog__price-original {
+    text-decoration: line-through;
+    opacity: 0.6;
+}
+
+.tg-catalog__price-offer {
+    font-weight: 600;
+}
+
+.tg-catalog__cta {
+    display: block;
+    margin: 0 0.9rem 0.9rem;
+    padding: 0.5rem 0.9rem;
+    text-align: center;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    text-decoration: none;
+    color: inherit;
+}
+
+.tg-catalog__empty {
+    opacity: 0.75;
+}
+
+@supports not (color: color-mix(in srgb, currentColor 12%, transparent)) {
+    .tg-catalog__card {
+        border-color: rgba(128, 128, 128, 0.2);
+    }
+}
