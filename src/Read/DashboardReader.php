@@ -486,6 +486,7 @@ final class DashboardReader
 
         $access   = CourseAccess::forUser($userId, $courseIds);
         $progress = CourseReader::progress($userId, $courseIds);
+        $lessons  = CourseReader::lessonCounts($courseIds);
         $touched  = self::lastAccessed($userId);
         $next     = CourseReader::nextLesson($userId, $courseIds);
 
@@ -505,7 +506,11 @@ final class DashboardReader
                 'thumbnail'     => get_the_post_thumbnail_url($courseId, 'medium') ?: null,
                 'percentage'    => (int) ($cached['percent'] ?? 0),
                 'completed'     => (int) ($cached['completed_lessons'] ?? 0),
-                'total'         => (int) ($cached['total_lessons'] ?? 0),
+                // The live count, not the cache row's - same reasoning as
+                // the /courses handler: a course the student has not started
+                // has no row (it read "0 of 0 lessons"), and a row written
+                // before lessons were added stays at a stale 0.
+                'total'         => $lessons[$courseId] ?? 0,
                 'last_accessed' => $touched[$courseId] ?? 0,
 
                 // Additive, and already shipping. CourseProgressDto has always

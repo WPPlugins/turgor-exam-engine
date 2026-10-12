@@ -4,7 +4,7 @@ Tags: exam, mock test, quiz, lms, negative marking
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.3.10
+Stable tag: 0.3.11
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -109,6 +109,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 
 == Changelog ==
 
+= 0.3.11 =
+* Fixed: **My courses** showed "0 of 0 lessons" for a course the student had not started yet. It now shows the course's real number of lessons.
+
 = 0.3.10 =
 * New: every Google Play unlock attempt is now recorded, not only the ones that succeeded, so Turgor Exam Engine Pro's Orders screen can show a student stuck mid-purchase. (0.3.9 sites get the new table on update.)
 
@@ -202,6 +205,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 0.3.11 =
+Fixes the lesson count on My courses for courses a student has not started. Safe to update in place.
 
 = 0.3.9 =
 Adds lesson videos, several per lesson, each placed in the text with a tag. Safe to update in place; a new table is created on update.

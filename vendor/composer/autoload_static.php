@@ -7,14 +7,14 @@ namespace Composer\Autoload;
 class ComposerStaticInit190cf15ec68f61c3bef19daf62100a50
 {
     public static $prefixLengthsPsr4 = array (
-        'T' =>
+        'T' => 
         array (
             'Turgor\\LMS\\' => 11,
         ),
     );
 
     public static $prefixDirsPsr4 = array (
-        'Turgor\\LMS\\' =>
+        'Turgor\\LMS\\' => 
         array (
             0 => __DIR__ . '/../..' . '/src',
         ),
