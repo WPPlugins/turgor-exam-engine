@@ -8,6 +8,7 @@ if (! defined('ABSPATH')) {
 }
 
 use Turgor\LMS\Write\QuestionCategoryWriter;
+use Turgor\LMS\Write\QuestionWriter;
 
 /**
  * The "new question" form, read out of $_POST.
@@ -53,12 +54,14 @@ final class QuestionDraft
             return false;
         }
 
-        if (trim(wp_strip_all_tags((string) ($raw['text'] ?? ''))) !== '') {
+        // hasContent(), not "has text": a question or answer that is only a
+        // picture has started a question just as much as typed words.
+        if (QuestionWriter::hasContent((string) ($raw['text'] ?? ''))) {
             return true;
         }
 
         foreach (self::rawAnswers($raw) as $answer) {
-            if (trim(wp_strip_all_tags((string) ($answer['text'] ?? ''))) !== '') {
+            if (QuestionWriter::hasContent((string) ($answer['text'] ?? ''))) {
                 return true;
             }
         }
@@ -151,8 +154,10 @@ final class QuestionDraft
             // A BLANK ROW IS NOT AN ANSWER. The form renders four boxes so
             // there is somewhere to type; a question with two answers filled
             // in must not become one with two answers and two empty options
-            // that a student can pick and can never be right.
-            if (trim(wp_strip_all_tags($text)) === '') {
+            // that a student can pick and can never be right. An answer that
+            // is only an image (the row's "Add image") is not blank, though:
+            // it has nothing left once tags are stripped, and was dropped.
+            if (! QuestionWriter::hasContent($text)) {
                 continue;
             }
 

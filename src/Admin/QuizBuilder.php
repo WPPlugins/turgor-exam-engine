@@ -696,6 +696,10 @@ final class QuizBuilder
             . '<span class="screen-reader-text">%3$s</span></label>'
             . '<input type="text" class="large-text" name="%1$s[answers][%2$d][text]" '
             . 'placeholder="%4$s">'
+            // No target id, unlike mediaButton(): "Add another answer" clones
+            // this row, so quiz-builder.js finds the [text] box in the row
+            // the button sits in instead.
+            . '<button type="button" class="button tg-compose__media" data-tg-insert-media-answer>%6$s</button>'
             . '<input type="text" class="large-text tg-compose__alt-input" name="%1$s[answers][%2$d][text_alt]" '
             . 'placeholder="%5$s">'
             . '</li>',
@@ -707,7 +711,8 @@ final class QuizBuilder
                 __('Answer %d', 'turgor-exam-engine'),
                 $index + 1
             )),
-            esc_attr__('Second language', 'turgor-exam-engine')
+            esc_attr__('Second language', 'turgor-exam-engine'),
+            esc_html__('Add image', 'turgor-exam-engine')
         );
     }
 

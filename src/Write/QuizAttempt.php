@@ -70,6 +70,35 @@ final class QuizAttempt
     {
         global $wpdb;
 
+        // ONE START AT A TIME PER STUDENT AND QUIZ. The check below and the
+        // INSERT after it are two statements, so two requests arriving
+        // together (a double-tap, the app and the website at once) would
+        // both see "nothing open, allowance left" and both insert - two
+        // papers, and a one-attempt quiz sat twice. A named lock is enough:
+        // it serialises exactly this pair and nothing else, and needs no
+        // schema change. The name is hashed because MySQL caps it at 64.
+        $lock = 'turgee_start_' . md5($wpdb->prefix . '|' . $userId . '|' . $quizId);
+
+        if ((int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock, 10)) !== 1) {
+            throw new \RuntimeException('Could not start the quiz - another start for it is still running.');
+        }
+
+        try {
+            return self::startLocked($userId, $quizId, $courseId);
+        } finally {
+            $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+        }
+    }
+
+    /**
+     * start() itself, run while start() holds its lock.
+     *
+     * @return array{attempt_id:int, resumed:bool}|null
+     */
+    private static function startLocked(int $userId, int $quizId, ?int $courseId): ?array
+    {
+        global $wpdb;
+
         $availability = self::availability($userId, $quizId);
 
         // Resolved BEFORE the allowance is checked. An attempt already open has
@@ -413,7 +442,7 @@ final class QuizAttempt
                             wrong_count = %d,
                             unanswered_count = %d,
                             time_spent_seconds = %d
-                      WHERE id = %d',
+                      WHERE id = %d AND status = %s',
                     Tables::attempts(),
                     gmdate('Y-m-d H:i:s'),
                     'graded',
@@ -423,18 +452,38 @@ final class QuizAttempt
                     $graded['wrong'],
                     $graded['unanswered'],
                     self::elapsed($attempt),
-                    $attemptId
+                    $attemptId,
+                    'in_progress'
                 ),
                 sprintf('grading attempt %d', $attemptId)
             );
 
-            self::writeAwards($attemptId, $graded['awarded']);
+            // THE CLAIM. The status check above was a read; another submit
+            // for this same paper may have graded it since. Only the request
+            // whose UPDATE actually moved the row out of in_progress goes on
+            // to write awards and announce - the other returns the winner's
+            // result, exactly as a resubmit after the fact would.
+            $claimed = (int) $wpdb->rows_affected === 1;
 
-            $wpdb->query('COMMIT');
+            if ($claimed) {
+                self::writeAwards($attemptId, $graded['awarded']);
+            }
+
+            $wpdb->query($claimed ? 'COMMIT' : 'ROLLBACK');
         } catch (\Throwable $e) {
             $wpdb->query('ROLLBACK');
 
             throw $e;
+        }
+
+        if (! $claimed) {
+            $winner = $wpdb->get_row($wpdb->prepare(
+                'SELECT * FROM %i WHERE id = %d',
+                Tables::attempts(),
+                $attemptId
+            ));
+
+            return self::result($winner, true);
         }
 
         $fresh = $wpdb->get_row($wpdb->prepare(

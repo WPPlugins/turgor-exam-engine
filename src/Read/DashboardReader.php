@@ -510,7 +510,11 @@ final class DashboardReader
                 // the /courses handler: a course the student has not started
                 // has no row (it read "0 of 0 lessons"), and a row written
                 // before lessons were added stays at a stale 0.
-                'total'         => $lessons[$courseId] ?? 0,
+                //
+                // Falls back to the cache row when the live count finds no
+                // lessons at all, rather than reporting 0: 0.3.11 did not,
+                // and a row saying "4 completed" then read "4 of 0 lessons".
+                'total'         => ($lessons[$courseId] ?? 0) ?: (int) ($cached['total_lessons'] ?? 0),
                 'last_accessed' => $touched[$courseId] ?? 0,
 
                 // Additive, and already shipping. CourseProgressDto has always

@@ -532,9 +532,9 @@
 (function () {
 	'use strict';
 
-	var buttons = document.querySelectorAll('[data-tg-insert-media]');
+	var selector = '[data-tg-insert-media], [data-tg-insert-media-answer]';
 
-	if (!buttons.length || typeof wp === 'undefined' || !wp.media) {
+	if (!document.querySelector(selector) || typeof wp === 'undefined' || !wp.media) {
 		return;
 	}
 
@@ -552,32 +552,56 @@
 		field.focus();
 	}
 
-	Array.prototype.forEach.call(buttons, function (button) {
-		var target = document.getElementById(button.getAttribute('data-tg-insert-media'));
+	/**
+	 * The field a button writes into. Question, explanation and the like
+	 * name theirs by id; an answer row's button has no id to name, because
+	 * "Add another answer" clones the row - it writes into the [text] box of
+	 * the row it sits in.
+	 */
+	function targetFor(button) {
+		if (button.hasAttribute('data-tg-insert-media-answer')) {
+			var row = button.closest('[data-tg-answer]');
+
+			return row ? row.querySelector('input[name$="[text]"]') : null;
+		}
+
+		return document.getElementById(button.getAttribute('data-tg-insert-media'));
+	}
+
+	// ONE frame, opened lazily and reused - wp.media() is not free to
+	// construct - remembering which field the click came from. Listening on
+	// the document rather than on each button is what reaches answer rows
+	// cloned after this ran.
+	var frame = null;
+	var target = null;
+
+	document.addEventListener('click', function (event) {
+		var button = event.target.closest(selector);
+
+		if (!button) {
+			return;
+		}
+
+		event.preventDefault();
+		target = targetFor(button);
 
 		if (!target) {
 			return;
 		}
 
-		// One frame per button, opened lazily and reused - wp.media() is not
-		// free to construct, and this button may be clicked more than once.
-		var frame = null;
+		if (!frame) {
+			frame = wp.media({ multiple: false });
 
-		button.addEventListener('click', function (event) {
-			event.preventDefault();
+			frame.on('select', function () {
+				var attachment = frame.state().get('selection').first().toJSON();
+				var alt = String(attachment.alt || '').replace(/"/g, '&quot;');
 
-			if (!frame) {
-				frame = wp.media({ multiple: false });
-
-				frame.on('select', function () {
-					var attachment = frame.state().get('selection').first().toJSON();
-					var alt = String(attachment.alt || '').replace(/"/g, '&quot;');
-
+				if (target) {
 					insertAtCursor(target, '<img src="' + attachment.url + '" alt="' + alt + '">');
-				});
-			}
+				}
+			});
+		}
 
-			frame.open();
-		});
+		frame.open();
 	});
 }());

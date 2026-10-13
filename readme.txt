@@ -4,7 +4,7 @@ Tags: exam, mock test, quiz, lms, negative marking
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.3.11
+Stable tag: 0.3.12
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -109,6 +109,13 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 
 == Changelog ==
 
+= 0.3.12 =
+* New: every answer option in the question composer has an **Add image** button, so options can be pictures - figure series, diagrams, graphs. It works on rows added with "Add another answer" too.
+* Fixed: an answer option that was only an image was dropped when the question was saved.
+* Fixed: **My courses** could show a course as "4 of 0 lessons" after 0.3.11 when the live lesson count came back empty; it now falls back to the saved count.
+* Fixed: two submits of the same quiz arriving together (a double-tap, an app retry) could both send the result email. Only the first one counts now, and the second gets the same result back.
+* Fixed: two starts of the same quiz at the same moment could open two papers and let a student go past the quiz's attempt limit.
+
 = 0.3.11 =
 * Fixed: **My courses** showed "0 of 0 lessons" for a course the student had not started yet. It now shows the course's real number of lessons.
 
@@ -205,6 +212,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 0.3.12 =
+Answer options can now be images, and fixes duplicate result emails and a way past the attempt limit when a quiz was started or submitted twice at once. Safe to update in place.
 
 = 0.3.11 =
 Fixes the lesson count on My courses for courses a student has not started. Safe to update in place.

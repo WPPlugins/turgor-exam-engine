@@ -861,6 +861,12 @@
 	min-width: 0;
 }
 
+/* The row's own "Add image": centred on the row, never squeezed. */
+.tg-compose__answer .tg-compose__media {
+	align-self: center;
+	flex: none;
+}
+
 .tg-compose__note {
 	margin: 0.9em 0 1em;
 	color: #646970;
