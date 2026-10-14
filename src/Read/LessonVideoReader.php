@@ -35,8 +35,8 @@ final class LessonVideoReader
         }
 
         $rows = $wpdb->get_results($wpdb->prepare(
-            'SELECT position, title, source, poster, duration_seconds, chapters FROM ' . Tables::lessonVideos()
-                . " WHERE step_id = %d AND source <> '' ORDER BY position",
+            "SELECT position, title, source, poster, duration_seconds, chapters FROM %i WHERE step_id = %d AND source <> '' ORDER BY position",
+            Tables::lessonVideos(),
             $stepId
         ), ARRAY_A);
 
@@ -114,11 +114,13 @@ final class LessonVideoReader
 
         $placeholders = implode(',', array_fill(0, count($stepIds), '%d'));
 
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built above
+        // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $placeholders only holds %d/%s placeholders, one per value passed to prepare()
         $ids = $wpdb->get_col($wpdb->prepare(
-            'SELECT step_id FROM ' . Tables::lessonVideos() . " WHERE step_id IN ({$placeholders}) AND source <> ''",
+            "SELECT step_id FROM %i WHERE step_id IN ({$placeholders}) AND source <> ''",
+            Tables::lessonVideos(),
             ...$stepIds
         ));
+        // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
 
         $out = [];
 

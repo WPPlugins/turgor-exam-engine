@@ -9,6 +9,7 @@ if (! defined('ABSPATH')) {
 
 use Turgor\LMS\Assets;
 use Turgor\LMS\Content\PostTypes;
+use Turgor\LMS\Content\Types;
 use Turgor\LMS\Import\Cutover;
 use Turgor\LMS\Import\ImportRun;
 use Turgor\LMS\Import\LearnDashPlugins;
@@ -148,7 +149,8 @@ final class ImportPage
                 __(
                     'Brings your courses, lessons, quizzes and students across, one step at a time. Safe to stop and resume - nothing is duplicated by running it again.',
                     'turgor-exam-engine'
-                )
+                ),
+                Menu::helpButton('after-migrating')
             ),
             Kses::allowed()
         );
@@ -520,13 +522,15 @@ final class ImportPage
         );
 
         printf(
-            '<div class="tg-done" data-tg-done%s><h2>%s</h2><p>%s</p>%s%s%s</div>',
+            '<div class="tg-done" data-tg-done%s><h2>%s</h2><p>%s</p>%s%s%s%s%s</div>',
             $alreadyImported ? '' : ' hidden',
             esc_html__('Content copied.', 'turgor-exam-engine'),
             esc_html__(
                 'Your courses, quizzes and student progress are now in Turgor Exam Engine. Next, protect your edits below. When you later turn LearnDash off, deactivate it rather than deleting it - the comparison checks still read its data.',
                 'turgor-exam-engine'
             ),
+            wp_kses(self::resultSection(), Kses::allowed()),
+            wp_kses(self::migrationProSection(), Kses::allowed()),
             wp_kses(self::appSalesSection(), Kses::allowed()),
             wp_kses(self::cutoverSection(), Kses::allowed()),
             wp_kses(self::deactivateLearnDashButton(), Kses::allowed())
@@ -543,7 +547,124 @@ final class ImportPage
      */
     private static function postImportActions(): string
     {
-        return self::appSalesSection() . self::deactivateLearnDashButton();
+        return self::resultSection() . self::migrationProSection()
+            . self::appSalesSection() . self::deactivateLearnDashButton();
+    }
+
+    /**
+     * "Did it work, and what does it look like now?" - answered with the
+     * site itself rather than a report: links to the imported courses as
+     * students see them, the shortcodes that put them on any page, and the
+     * comparison checks for anybody who wants proof against LearnDash.
+     */
+    private static function resultSection(): string
+    {
+        $courses = get_posts([
+            'post_type'        => Types::course(),
+            'post_status'      => 'publish',
+            'numberposts'      => 1,
+            'orderby'          => ['menu_order' => 'ASC', 'date' => 'DESC'],
+            'suppress_filters' => false,
+        ]);
+        $course  = $courses[0] ?? null;
+        $archive = get_post_type_archive_link(Types::course());
+
+        $links = '';
+
+        if (is_string($archive) && $archive !== '') {
+            $links .= sprintf(
+                '<a class="button" href="%s" target="_blank" rel="noopener">%s</a> ',
+                esc_url($archive),
+                esc_html__('View all courses', 'turgor-exam-engine')
+            );
+        }
+
+        if ($course instanceof \WP_Post) {
+            $links .= sprintf(
+                '<a class="button" href="%s" target="_blank" rel="noopener">%s</a> ',
+                esc_url((string) get_permalink($course)),
+                /* translators: %s: a course title */
+                esc_html(sprintf(__('Open "%s"', 'turgor-exam-engine'), get_the_title($course)))
+            );
+        }
+
+        $links .= sprintf(
+            '<a class="button" href="%s">%s</a>',
+            esc_url(admin_url('tools.php?page=' . ToolsPage::slug())),
+            esc_html__('Compare with LearnDash', 'turgor-exam-engine')
+        );
+
+        $courseId   = $course instanceof \WP_Post ? (int) $course->ID : 123;
+        $shortcodes = [
+            '[turgee_courses]'                                        => __('a grid of your courses, with each student\'s progress', 'turgor-exam-engine'),
+            '[turgee_course_content course_id="' . $courseId . '"]'  => __('a course\'s lessons and quizzes', 'turgor-exam-engine'),
+            '[turgee_course_progress course_id="' . $courseId . '"]' => __('a course\'s progress bar', 'turgor-exam-engine'),
+            '[turgee_quizzes]'                                        => __('your standalone mock tests', 'turgor-exam-engine'),
+            '[turgee_profile]'                                        => __('the signed-in student\'s profile and scores', 'turgor-exam-engine'),
+            '[turgee_login]'                                          => __('a sign-in form', 'turgor-exam-engine'),
+        ];
+
+        $rows = '';
+
+        foreach ($shortcodes as $code => $what) {
+            $rows .= sprintf('<li><code>%s</code> - %s</li>', esc_html($code), esc_html($what));
+        }
+
+        return '<div class="tg-result">'
+            . '<h3>' . esc_html__('See it on your site', 'turgor-exam-engine') . '</h3>'
+            . '<p>' . esc_html__(
+                'Your courses already have their own pages. Open one the way a student would, or compare every course, lesson, quiz and student\'s progress with LearnDash.',
+                'turgor-exam-engine'
+            ) . '</p>'
+            . '<p class="tg-result__links">' . $links . '</p>'
+            . '<h4>' . esc_html__('Show courses on any page', 'turgor-exam-engine') . '</h4>'
+            . '<p>' . esc_html__(
+                'Paste one of these into a page or a Shortcode block. They replace LearnDash\'s own shortcodes, which stop working once LearnDash is off.',
+                'turgor-exam-engine'
+            ) . '</p>'
+            . '<ul class="tg-result__codes">' . $rows . '</ul>'
+            . '</div>';
+    }
+
+    /**
+     * What Turgor Exam Engine Pro adds to a migration, shown only while Pro
+     * is not active. Here rather than on the home screen: only a site
+     * moving off LearnDash has groups, bundles and course products to bring
+     * across, and this page only exists while LearnDash is active.
+     */
+    private static function migrationProSection(): string
+    {
+        if (ProUpsell::proActive()) {
+            return '';
+        }
+
+        $points = [
+            __('Bring LearnDash groups, course bundles and WooCommerce course products across as Products people can buy', 'turgor-exam-engine'),
+            __('Keep selling: WooCommerce orders and subscriptions keep granting and removing course access', 'turgor-exam-engine'),
+            __('Check paid courses moved over correctly - every bundle, group and product sells the same courses as before', 'turgor-exam-engine'),
+            __('Sell the same courses in your Android app with Google Play Billing', 'turgor-exam-engine'),
+        ];
+
+        $items = '';
+
+        foreach ($points as $point) {
+            $items .= '<li>' . esc_html($point) . '</li>';
+        }
+
+        return '<div class="tg-upsell tg-result__pro">'
+            . '<div class="tg-upsell__head">' . ProUpsell::badge() . ' <strong>'
+            . esc_html__('Selling these courses?', 'turgor-exam-engine') . '</strong></div>'
+            . '<p>' . esc_html__(
+                'Your courses, lessons, quizzes and students are copied for free. What you sold them with - groups, bundles and WooCommerce products - comes across with Turgor Exam Engine Pro.',
+                'turgor-exam-engine'
+            ) . '</p>'
+            . '<ul>' . $items . '</ul>'
+            . sprintf(
+                '<p><a href="%s">%s</a></p>',
+                esc_url(admin_url('admin.php?page=' . UpgradePage::SLUG . '&feature=products')),
+                esc_html__('See what Pro adds', 'turgor-exam-engine') . ' &rarr;'
+            )
+            . '</div>';
     }
 
     /**
@@ -567,7 +688,8 @@ final class ImportPage
      * app - in a disclosure, because a form asking for a package name and a
      * service-account key file is not something most installs will ever
      * need to see. Turgor Exam Engine Pro renders the forms; without it
-     * this shows what Pro adds.
+     * there is nothing here at all (a panel for settings the free plugin
+     * cannot save reads as a locked feature).
      *
      * There used to be a "Switch the site over" step here, moving API
      * routes over from an older API. Every route is always served now (see
@@ -575,6 +697,10 @@ final class ImportPage
      */
     private static function appSalesSection(): string
     {
+        if (! has_action('turgee_lms_play_billing_settings_ui')) {
+            return '';
+        }
+
         ob_start();
 
         echo '<div class="tg-go-live">';
@@ -592,17 +718,7 @@ final class ImportPage
          * forms this "Advanced" panel used to render directly - a
          * Free-only install sees nothing here besides the fallback notice.
          */
-        if (has_action('turgee_lms_play_billing_settings_ui')) {
-            do_action('turgee_lms_play_billing_settings_ui');
-        } else {
-            echo wp_kses(
-                ProUpsell::callout(
-                    __('Google Play Billing', 'turgor-exam-engine'),
-                    __('Sell course access inside your Android app with Google Play payments.', 'turgor-exam-engine')
-                ),
-                Kses::allowed()
-            );
-        }
+        do_action('turgee_lms_play_billing_settings_ui');
 
         echo '</div></details>';
 

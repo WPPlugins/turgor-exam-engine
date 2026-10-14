@@ -7,13 +7,13 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
+use Turgor\LMS\Api\Legacy;
 use Turgor\LMS\Cli\ImportCommand;
 use Turgor\LMS\Content\ElementorWidgets;
 use Turgor\LMS\Content\PostTypes;
 use Turgor\LMS\Render\CourseContent;
 use Turgor\LMS\Render\CourseInfobar;
 use Turgor\LMS\Render\Kses;
-use Turgor\LMS\Render\ProUpsell;
 use Turgor\LMS\Render\Profile;
 use Turgor\LMS\Cli\VerifyCommand;
 use Turgor\LMS\Import\AppAttemptImporter;
@@ -96,6 +96,14 @@ final class ToolsPage
         'quiz-player', 'cutover-close', 'cutover-reopen', 'preflight', 'play-settings',
         'play-link',
     ];
+
+    /**
+     * Tools Turgor Exam Engine Pro renders through its
+     * 'turgee_lms_tools_render_<action>' filters. Their buttons are drawn
+     * only when Pro answers; otherwise one "More tools in Pro" link stands
+     * in for all of them.
+     */
+    private const PRO_TOOLS = ['products', 'bundle-sources', 'storefront-sources', 'product-coverage'];
 
     /**
      * Actions the renderer smoke test does not POST to, and why.
@@ -504,6 +512,19 @@ final class ToolsPage
             'progress-check' => ['Check progress against LearnDash', 'button'],
             'progress-drill' => ['Drill into one user + course', 'button'],
         ] as $value => [$label, $class]) {
+            if (in_array($value, self::PRO_TOOLS, true) && ! self::proTool($value)) {
+                continue;
+            }
+
+            // These two measure against code that only ever existed on the
+            // site this plugin was first built for; anywhere else they have
+            // nothing to compare with.
+            if (in_array($value, ['dashboard-compare', 'endpoint-timing'], true)
+                && ! Legacy::has(Legacy::LESSON_DETAIL)
+                && ! Legacy::has(Legacy::DASHBOARD_DATA)) {
+                continue;
+            }
+
             printf(
                 '<button type="submit" name="turgee_action" value="%s" class="%s">%s</button> ',
                 esc_attr($value),
@@ -516,6 +537,16 @@ final class ToolsPage
 
         echo '<p class="description">Import reads LearnDash and writes only this plugin\'s own turgee_ tables. '
             . 'Verify writes nothing at all.</p>';
+
+        // One plain link in place of the Pro tools' buttons: a row of
+        // buttons that only say "Pro" when clicked reads as locked features.
+        if (array_filter(self::PRO_TOOLS, static fn (string $tool): bool => ! self::proTool($tool)) !== []) {
+            printf(
+                '<p class="tg-tools__more-pro"><a href="%s">%s</a></p>',
+                esc_url(admin_url('admin.php?page=' . UpgradePage::SLUG . '&feature=tools')),
+                esc_html__('More tools in Pro', 'turgor-exam-engine') . ' &rarr;'
+            );
+        }
 
         // An action that ran ALWAYS gets an Output block, even an empty one.
         //
@@ -3866,35 +3897,43 @@ final class ToolsPage
     }
 
     /**
+     * Whether Turgor Exam Engine Pro answers this Pro tool's
+     * 'turgee_lms_tools_render_<action>' filter. Without it the tool's
+     * button is left out of the page (see render()).
+     */
+    private static function proTool(string $action): bool
+    {
+        return has_filter('turgee_lms_tools_render_' . $action) !== false;
+    }
+
+    /**
+     * What a Pro tool returns when Pro does not answer its filter - reached
+     * only by posting the action by hand, since its button is not drawn.
+     */
+    private static function proToolMissing(): string
+    {
+        return __('This tool comes with Turgor Exam Engine Pro.', 'turgor-exam-engine');
+    }
+
+    /**
      * Bundle/storefront/coverage source comparisons, and the products
      * importer below, all moved to Turgor Exam Engine Pro along with the Products
      * entity they check - see Pro\Admin\ToolsPage, which hooks these four
-     * 'turgee_lms_tools_render_*' actions to render the real report. A
-     * Free-only install gets the fallback message every filter here
-     * defaults to.
+     * 'turgee_lms_tools_render_*' filters to render the real report.
      */
     private static function renderProductBundleComparison(): string
     {
-        return (string) apply_filters('turgee_lms_tools_render_bundle-sources', ProUpsell::callout(
-            __('Bundle sources', 'turgor-exam-engine'),
-            __('Checks that Products agree with LearnDash\'s own bundle course lists.', 'turgor-exam-engine')
-        ));
+        return (string) apply_filters('turgee_lms_tools_render_bundle-sources', self::proToolMissing());
     }
 
     private static function renderProductStorefrontComparison(): string
     {
-        return (string) apply_filters('turgee_lms_tools_render_storefront-sources', ProUpsell::callout(
-            __('Storefront sources', 'turgor-exam-engine'),
-            __('Checks that the Products storefront shows every student the same courses LearnDash\'s own group storefront would.', 'turgor-exam-engine')
-        ));
+        return (string) apply_filters('turgee_lms_tools_render_storefront-sources', self::proToolMissing());
     }
 
     private static function renderProductCoverage(): string
     {
-        return (string) apply_filters('turgee_lms_tools_render_product-coverage', ProUpsell::callout(
-            __('Product coverage', 'turgor-exam-engine'),
-            __('Checks that every LearnDash group and WooCommerce course product has a matching, up-to-date Product.', 'turgor-exam-engine')
-        ));
+        return (string) apply_filters('turgee_lms_tools_render_product-coverage', self::proToolMissing());
     }
 
     /** @param array<string, mixed> $lesson */
@@ -4023,10 +4062,7 @@ final class ToolsPage
      */
     private static function renderProducts(): string
     {
-        return (string) apply_filters('turgee_lms_tools_render_products', ProUpsell::callout(
-            __('Import products', 'turgor-exam-engine'),
-            __('Imports LearnDash groups, bundles and WooCommerce products as sellable Products.', 'turgor-exam-engine')
-        ));
+        return (string) apply_filters('turgee_lms_tools_render_products', self::proToolMissing());
     }
 
     /**

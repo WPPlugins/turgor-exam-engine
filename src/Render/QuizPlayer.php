@@ -484,6 +484,13 @@ final class QuizPlayer
             'chooseMany'   => __('Choose all that apply.', 'turgor-exam-engine'),
             'fillGaps'     => __('Type your answer into each gap.', 'turgor-exam-engine'),
             'typeAnswer'   => __('Type your answer.', 'turgor-exam-engine'),
+            'writeEssay'   => __('Write your answer. Your teacher will mark it.', 'turgor-exam-engine'),
+            'putInOrder'   => __('Put these in the right order.', 'turgor-exam-engine'),
+            'moveUp'       => __('Move up', 'turgor-exam-engine'),
+            'moveDown'     => __('Move down', 'turgor-exam-engine'),
+            'matchEach'    => __('Choose the match for each item.', 'turgor-exam-engine'),
+            'chooseMatch'  => __('Choose…', 'turgor-exam-engine'),
+            'rateIt'       => __('Choose one point on the scale.', 'turgor-exam-engine'),
 
             /* translators: %s: the gap's number within the sentence */
             'gapNumber'    => __('Gap %s', 'turgor-exam-engine'),
@@ -499,6 +506,12 @@ final class QuizPlayer
             'correct'      => __('Correct', 'turgor-exam-engine'),
             'wrong'        => __('Wrong', 'turgor-exam-engine'),
             'blank'        => __('Not answered', 'turgor-exam-engine'),
+            'awaiting'     => __('Waiting for marking', 'turgor-exam-engine'),
+            'awaitingNoteOne' => __('One written answer will be marked by your teacher; your score will go up by whatever they award.', 'turgor-exam-engine'),
+            /* translators: %s: how many written answers a teacher has still to mark (always more than one) */
+            'awaitingNote' => __('%s written answers will be marked by your teacher; your score will go up by whatever they award.', 'turgor-exam-engine'),
+            'yourOrder'    => __('Your order', 'turgor-exam-engine'),
+            'correctOrder' => __('Correct order', 'turgor-exam-engine'),
             'yourAnswer'   => __('Your answer', 'turgor-exam-engine'),
             'theAnswer'    => __('Correct answer', 'turgor-exam-engine'),
             'explanation'  => __('Explanation', 'turgor-exam-engine'),

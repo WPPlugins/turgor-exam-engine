@@ -230,6 +230,134 @@ final class QuizSettings
      * form field left blank posts as '', and treating that differently from
      * never having been set at all would be a distinction with no use.
      */
+    /**
+     * One setting's typed value, checked and in the shape its column takes.
+     *
+     * The columns are integers and decimals, and a value written to them
+     * unchecked is coerced by MySQL rather than refused - "abc" becomes 0,
+     * which for max_attempts reads as unlimited and for time_limit as a
+     * zero-second paper. So every editor-typed value comes through here.
+     *
+     * Blank means "not set" (untimed, no pass mark, unlimited), except for
+     * questions_per_page, whose column is NOT NULL and whose blank means
+     * the schema's own default of one.
+     *
+     * @throws \InvalidArgumentException with a message an editor can act on.
+     */
+    public static function clean(string $setting, string $raw): ?string
+    {
+        self::assertManaged($setting);
+
+        $raw = trim($raw);
+
+        if ($raw === '') {
+            return $setting === 'questions_per_page' ? '1' : null;
+        }
+
+        if (! is_numeric($raw)) {
+            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there (esc_html() in admin notices, JSON in REST responses)
+            throw new \InvalidArgumentException(sprintf(
+                /* translators: 1: the setting's name, 2: what was typed */
+                __('%1$s must be a number, not "%2$s".', 'turgor-exam-engine'),
+                self::label($setting),
+                $raw
+            ));
+            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+
+        $number = (float) $raw;
+
+        switch ($setting) {
+            case 'passing_percent':
+                if ($number < 0 || $number > 100) {
+                    // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there (esc_html() in admin notices, JSON in REST responses)
+                    throw new \InvalidArgumentException(
+                        __('The passing score must be between 0 and 100.', 'turgor-exam-engine')
+                    );
+                    // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                }
+
+                return (string) round($number, 2);
+
+            case 'time_limit':
+                $seconds = (int) round($number);
+
+                if ($seconds < 1) {
+                    // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there (esc_html() in admin notices, JSON in REST responses)
+                    throw new \InvalidArgumentException(
+                        __('The time limit must be more than zero. Leave it blank for an untimed quiz.', 'turgor-exam-engine')
+                    );
+                    // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                }
+
+                return (string) $seconds;
+
+            case 'max_attempts':
+                if ($number < 0 || floor($number) !== $number) {
+                    // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there (esc_html() in admin notices, JSON in REST responses)
+                    throw new \InvalidArgumentException(
+                        __('The retake limit must be a whole number, 0 or more (0 or blank means unlimited).', 'turgor-exam-engine')
+                    );
+                    // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                }
+
+                return (string) (int) $number;
+
+            default: // questions_per_page
+                if ($number < 0 || $number > 255 || floor($number) !== $number) {
+                    // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there (esc_html() in admin notices, JSON in REST responses)
+                    throw new \InvalidArgumentException(
+                        __('Questions per page must be a whole number from 0 to 255 (0 shows every question on one page).', 'turgor-exam-engine')
+                    );
+                    // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                }
+
+                return (string) (int) $number;
+        }
+    }
+
+    /**
+     * Minutes, as an editor types them, to the seconds the column stores.
+     * Blank stays blank, and anything that is not a number is passed through
+     * untouched so clean() can refuse it with the editor's own text.
+     */
+    public static function minutesToSeconds(string $minutes): string
+    {
+        $minutes = trim($minutes);
+
+        if ($minutes === '' || ! is_numeric($minutes)) {
+            return $minutes;
+        }
+
+        return (string) (int) round((float) $minutes * 60);
+    }
+
+    /**
+     * Stored seconds as minutes for a form - "90" seconds is "1.5".
+     */
+    public static function secondsToMinutes(?string $seconds): string
+    {
+        if ($seconds === null || $seconds === '' || ! is_numeric($seconds)) {
+            return '';
+        }
+
+        return (string) round(((float) $seconds) / 60, 2);
+    }
+
+    public static function label(string $setting): string
+    {
+        switch ($setting) {
+            case 'time_limit':
+                return __('Time limit', 'turgor-exam-engine');
+            case 'passing_percent':
+                return __('Passing score', 'turgor-exam-engine');
+            case 'max_attempts':
+                return __('Retake limit', 'turgor-exam-engine');
+            default:
+                return __('Questions per page', 'turgor-exam-engine');
+        }
+    }
+
     private static function normalize(mixed $value): ?string
     {
         return ($value === null || $value === '') ? null : (string) $value;

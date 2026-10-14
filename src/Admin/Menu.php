@@ -73,6 +73,9 @@ final class Menu
      */
     public const CAPABILITY = 'edit_posts';
 
+    /** LearnDash's own question post type, on a site moved from it. */
+    public const LEARNDASH_QUESTIONS = 'sfwd-question';
+
     /**
      * Post type => menu label, in teaching order rather than alphabetical.
      *
@@ -101,6 +104,7 @@ final class Menu
         // post type menus are built in wp-admin/menu.php BEFORE admin_menu
         // fires, so they already exist here and can be moved.
         add_action('admin_menu', [self::class, 'addMenu'], 0);
+        add_filter('plugin_row_meta', [self::class, 'pluginRowMeta'], 10, 2);
         add_action('admin_enqueue_scripts', [self::class, 'enqueue']);
     }
 
@@ -182,6 +186,17 @@ final class Menu
 
         if (! self::learnDashIsProviding()) {
             foreach (self::adoptable() as $type => $label) {
+                // The type's own top-level entry, duplicated under ours or,
+                // for questions, replaced by the question bank.
+                remove_menu_page('edit.php?post_type=' . $type);
+
+                // LearnDash's question posts are not what the exam engine
+                // reads - an edit there saves and changes nothing a student
+                // sees. The Questions row below is the real bank.
+                if ($type === self::LEARNDASH_QUESTIONS) {
+                    continue;
+                }
+
                 add_submenu_page(
                     self::SLUG,
                     $label,
@@ -189,11 +204,26 @@ final class Menu
                     self::CAPABILITY,
                     'edit.php?post_type=' . $type
                 );
-
-                // The type's own top-level entry, now duplicated under ours.
-                remove_menu_page('edit.php?post_type=' . $type);
             }
         }
+
+        add_submenu_page(
+            self::SLUG,
+            __('Questions', 'turgor-exam-engine'),
+            __('Questions', 'turgor-exam-engine'),
+            QuestionBank::CAPABILITY,
+            QuestionBank::SLUG,
+            [QuestionBank::class, 'render']
+        );
+
+        add_submenu_page(
+            self::SLUG,
+            __('Results', 'turgor-exam-engine'),
+            __('Results', 'turgor-exam-engine'),
+            Results::CAPABILITY,
+            Results::SLUG,
+            [Results::class, 'render']
+        );
 
         add_submenu_page(
             // Pro's Admin\NestedMenu shows this page as a flyout under
@@ -412,6 +442,19 @@ final class Menu
         }
 
         echo '</ol>';
+
+        // The whole manual, for a new admin who wants more than four steps.
+        $docs = self::docsUrl();
+
+        if ($docs !== '') {
+            printf(
+                '<p class="tg-gs__docs">%s <a href="%s" target="_blank" rel="noopener noreferrer">%s &rarr;</a></p>',
+                esc_html__('New to Turgor Exam Engine?', 'turgor-exam-engine'),
+                esc_url($docs),
+                esc_html__('Read the full guide', 'turgor-exam-engine')
+            );
+        }
+
         echo '</div>';
     }
 
@@ -444,7 +487,7 @@ final class Menu
                 'icon'  => 'check',
                 'title' => __('Exam engine', 'turgor-exam-engine'),
                 'free'  => __(
-                    'Eight question types, negative marking, timed papers, numeric-range answers, retake limits, shuffling, and a reusable question bank.',
+                    'Eight question types (single and multiple choice, fill in the blank, free answer, sorting, matching, rating scale and teacher-marked essays), negative marking, timed papers in sections, numeric-range answers, retake limits, shuffling, a question bank you can search and edit, and a results screen with re-marking.',
                     'turgor-exam-engine'
                 ),
                 'pro'   => __(
@@ -497,7 +540,7 @@ final class Menu
                     'Already running LearnDash? A guided import brings courses, lessons, quizzes and enrolled students across, with verification tools to prove it worked. The Migration screen appears in this menu while LearnDash is active.',
                     'turgor-exam-engine'
                 ),
-                'pro'   => __('Turn an imported LearnDash group into a new, sellable Product.', 'turgor-exam-engine'),
+                'pro'   => __('Bring what you sold courses with - groups, bundles and WooCommerce products - across too, and keep selling. The Migration screen shows how.', 'turgor-exam-engine'),
             ],
         ];
 
@@ -639,7 +682,7 @@ final class Menu
             __('Exams and quizzes', 'turgor-exam-engine') => [
                 [
                     __('Full exam engine', 'turgor-exam-engine'),
-                    __('Eight question types, retake limits, question and answer shuffling, and sitewide defaults any quiz can override.', 'turgor-exam-engine'),
+                    __('Eight question types, including sorting, matching and teacher-marked essays, retake limits you can reset per student, question and answer shuffling, and sitewide defaults any quiz can override.', 'turgor-exam-engine'),
                     true,
                 ],
                 [
@@ -659,7 +702,7 @@ final class Menu
                 ],
                 [
                     __('Question bank', 'turgor-exam-engine'),
-                    __('Reuse questions across quizzes, sorted by category and difficulty.', 'turgor-exam-engine'),
+                    __('Every question on one screen: search, filter by category, difficulty and type, edit, and reuse across quizzes.', 'turgor-exam-engine'),
                     true,
                 ],
                 [
@@ -766,11 +809,6 @@ final class Menu
                     __('Guided import from LearnDash', 'turgor-exam-engine'),
                     __('Courses, lessons, quizzes and enrolled students, with verification tools.', 'turgor-exam-engine'),
                     true,
-                ],
-                [
-                    __('Turn a LearnDash group into a Product', 'turgor-exam-engine'),
-                    __('Carry an existing group across as something sellable.', 'turgor-exam-engine'),
-                    false,
                 ],
             ],
             __('Pro add-ons', 'turgor-exam-engine') => array_map(
@@ -934,7 +972,7 @@ final class Menu
         return [
             [
                 'name'   => __('Exam Mode', 'turgor-exam-engine'),
-                'detail' => __('The real computer-based exam screen: question palette, countdown, mark for review, per-section negative marking and answer-by-answer analysis.', 'turgor-exam-engine'),
+                'detail' => __('The real computer-based exam screen: question palette, countdown, mark for review, a timer and negative marking per section, partial marks for multiple choice (JEE Advanced style) and answer-by-answer analysis.', 'turgor-exam-engine'),
                 'icon'   => 'play',
             ],
             [
@@ -1294,7 +1332,7 @@ final class Menu
         foreach (self::counts() as $type => $count) {
             printf(
                 '<tr><td><a href="%s">%s</a></td><td>%d</td></tr>',
-                esc_url(admin_url('edit.php?post_type=' . $type)),
+                esc_url($type === self::LEARNDASH_QUESTIONS ? QuestionBank::url() : admin_url('edit.php?post_type=' . $type)),
                 esc_html(self::types()[$type] ?? $type),
                 (int) $count
             );
@@ -1331,13 +1369,60 @@ final class Menu
      * default) means "no docs link" - docsAction() below omits the button
      * entirely rather than rendering one that goes nowhere.
      */
-    private static function docsUrl(): string
+    public static function docsUrl(string $page = ''): string
     {
         $url = (string) apply_filters('turgee_lms_docs_url', 'https://turgorlabs.com/documentation/');
+
+        if ($url !== '' && $page !== '') {
+            $url = trailingslashit($url) . $page . '/';
+        }
 
         // esc_url_raw() rather than trusting the filter, same reasoning as
         // ProUpsell::upgradeUrl(): this lands in an href on an admin page.
         return $url === '' ? '' : esc_url_raw($url);
+    }
+
+    /**
+     * A "Help" button for a screen's header, opening that screen's page of
+     * the documentation in a new tab ('' when the docs link is turned off
+     * through 'turgee_lms_docs_url').
+     */
+    public static function helpButton(string $page): string
+    {
+        $url = self::docsUrl($page);
+
+        if ($url === '') {
+            return '';
+        }
+
+        return sprintf(
+            '<a class="button" href="%s" target="_blank" rel="noopener noreferrer">%s</a>',
+            esc_url($url),
+            esc_html__('Help', 'turgor-exam-engine')
+        );
+    }
+
+    /**
+     * "Documentation" beside "Visit plugin site" under this plugin on the
+     * Plugins screen, where most people look for help first.
+     *
+     * @param array<int|string, string> $meta
+     * @return array<int|string, string>
+     */
+    public static function pluginRowMeta($meta, $file): array
+    {
+        $meta = (array) $meta;
+        $url  = self::docsUrl();
+
+        if ($url !== '' && $file === plugin_basename(TURGEE_FILE)) {
+            $meta[] = sprintf(
+                '<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>',
+                esc_url($url),
+                esc_html__('Documentation', 'turgor-exam-engine')
+            );
+        }
+
+        return $meta;
     }
 
     /**

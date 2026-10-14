@@ -8,6 +8,7 @@ if (! defined('ABSPATH')) {
 }
 
 use Turgor\LMS\Schema\Tables;
+use Turgor\LMS\Score\QuestionTypes;
 
 /**
  * Finding a question among 26,937 of them.
@@ -171,6 +172,144 @@ final class QuestionSearch
         }
 
         return $ordered;
+    }
+
+    /**
+     * One page of the question bank, filtered - for the Questions screen.
+     *
+     * Every filter is optional and they combine. `markable` is 'yes' for the
+     * types this engine can mark, 'no' for everything else (sort, matrix and
+     * the corrupted type values), '' for both - the "no" view is the repair
+     * list for questions that stop a quiz opening.
+     *
+     * @param array{search?:string, category?:int, difficulty?:string, type?:string, markable?:string} $filters
+     * @return array{total:int, rows:list<array{id:int, title:string, type:string, snippet:string,
+     *               points:float, category:string, difficulty:string, quizzes:int, imported:bool}>}
+     */
+    public static function browse(array $filters, int $page = 1, int $perPage = 30): array
+    {
+        global $wpdb;
+
+        $where = ['1=1'];
+        $args  = [];
+
+        $search = trim((string) ($filters['search'] ?? ''));
+
+        if ($search !== '') {
+            if (ctype_digit($search)) {
+                $where[] = '(q.id = %d OR q.title LIKE %s OR q.text LIKE %s)';
+                $args[]  = (int) $search;
+            } else {
+                $where[] = '(q.title LIKE %s OR q.text LIKE %s)';
+            }
+
+            $like   = '%' . $wpdb->esc_like($search) . '%';
+            $args[] = $like;
+            $args[] = $like;
+        }
+
+        $category = (int) ($filters['category'] ?? 0);
+
+        if ($category > 0) {
+            $where[] = 'q.category_id = %d';
+            $args[]  = $category;
+        } elseif ($category === -1) {
+            $where[] = 'q.category_id IS NULL';
+        }
+
+        $difficulty = (string) ($filters['difficulty'] ?? '');
+
+        if ($difficulty === 'none') {
+            $where[] = "(q.difficulty IS NULL OR q.difficulty = '')";
+        } elseif ($difficulty !== '') {
+            $where[] = 'q.difficulty = %s';
+            $args[]  = $difficulty;
+        }
+
+        $type = (string) ($filters['type'] ?? '');
+
+        if ($type !== '') {
+            $where[] = 'q.type = %s';
+            $args[]  = $type;
+        }
+
+        $markable = (string) ($filters['markable'] ?? '');
+
+        if ($markable === 'yes' || $markable === 'no') {
+            $where[] = 'q.type ' . ($markable === 'no' ? 'NOT ' : '') . 'IN ('
+                . implode(',', array_fill(0, count(QuestionTypes::AUTO_GRADED), '%s')) . ')';
+            $args    = array_merge($args, QuestionTypes::AUTO_GRADED);
+        }
+
+        $whereSql = implode(' AND ', $where);
+        $perPage  = max(1, min($perPage, 100));
+        $offset   = max(0, ($page - 1) * $perPage);
+
+        // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $whereSql only holds fixed SQL and placeholders; every value goes through prepare()
+        $total = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM %i q WHERE {$whereSql}",
+            Tables::questions(),
+            ...$args
+        ));
+
+        $rows = (array) $wpdb->get_results($wpdb->prepare(
+            "SELECT q.id, q.title, q.type, q.text, q.points, q.difficulty, q.ld_question_id,
+                    c.name AS category,
+                    (SELECT COUNT(DISTINCT qq.quiz_id) FROM %i qq WHERE qq.question_id = q.id) AS quizzes
+               FROM %i q
+          LEFT JOIN %i c ON c.id = q.category_id
+              WHERE {$whereSql}
+              ORDER BY q.id DESC
+              LIMIT %d OFFSET %d",
+            Tables::quizQuestions(),
+            Tables::questions(),
+            Tables::questionCategories(),
+            ...array_merge($args, [$perPage, $offset])
+        ));
+        // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+
+        $found = [];
+
+        foreach ($rows as $row) {
+            $found[] = [
+                'id'         => (int) $row->id,
+                'title'      => self::label((int) $row->id, (string) $row->title),
+                'type'       => (string) $row->type,
+                'snippet'    => self::snippet((string) $row->text),
+                'points'     => (float) $row->points,
+                'category'   => (string) ($row->category ?? ''),
+                'difficulty' => (string) ($row->difficulty ?? ''),
+                'quizzes'    => (int) $row->quizzes,
+                'imported'   => $row->ld_question_id !== null,
+            ];
+        }
+
+        return ['total' => $total, 'rows' => $found];
+    }
+
+    /**
+     * Every type value in the bank with how many questions carry it, for the
+     * Questions screen's type filter - including the ones nobody should have,
+     * because those are what an editor is filtering for.
+     *
+     * @return array<string, int>
+     */
+    public static function typeCounts(): array
+    {
+        global $wpdb;
+
+        $rows = (array) $wpdb->get_results($wpdb->prepare(
+            'SELECT type, COUNT(*) AS n FROM %i GROUP BY type ORDER BY n DESC',
+            Tables::questions()
+        ));
+
+        $counts = [];
+
+        foreach ($rows as $row) {
+            $counts[(string) $row->type] = (int) $row->n;
+        }
+
+        return $counts;
     }
 
     /**

@@ -788,6 +788,22 @@
 	color: #50575e;
 }
 
+/*
+ * quiz-builder.js shows and hides parts of the question form per type by
+ * setting `hidden`. A display rule on the element itself beats the browser's
+ * [hidden] style, so the attribute has to win explicitly.
+ */
+.tg-compose [hidden],
+[data-tg-only-type][hidden],
+[data-tg-not-type][hidden] {
+	display: none !important;
+}
+
+/* Wide enough for its "quiz default" placeholder. */
+#tg-q-negative {
+	width: 9em;
+}
+
 .tg-compose__field {
 	display: flex;
 	flex-direction: column;
@@ -933,5 +949,94 @@
 .tg-row__edit {
 	margin-left: 0.75em;
 	font-size: 12px;
+	white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------
+   Edit link on a quiz builder row, and per-type composer fields
+   --------------------------------------------------------------- */
+
+.tg-builder__edit {
+	flex: 0 0 auto;
+	margin-right: 0.75em;
+}
+
+/* A free-answer row is typed by the student - an image there means nothing. */
+.tg-compose__answers[data-type="free_answer"] .tg-compose__media {
+	display: none;
+}
+
+/* ---------------------------------------------------------------
+   Turgor Exam Engine -> Questions (Admin\QuestionBank)
+   --------------------------------------------------------------- */
+
+.tg-question-bank__filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5em;
+	align-items: center;
+	margin: 1em 0;
+}
+
+.tg-question-bank__table td {
+	vertical-align: top;
+}
+
+.tg-question-bank__table .row-actions {
+	position: static;
+	left: auto;
+}
+
+.tg-question-bank__editor {
+	max-width: 60em;
+}
+
+.tg-question-bank__usage {
+	margin-bottom: 1em;
+	padding: 0.75em 1em;
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+	background: #fff;
+}
+
+.tg-question-bank__usage ul {
+	margin: 0.25em 0 0.5em 1.25em;
+	list-style: disc;
+}
+
+.tg-compose--page {
+	padding: 0 1em;
+}
+
+.tg-question-bank__delete {
+	margin-top: 1em;
+}
+
+/* Quiz sections (QuizBuilder::renderSections) */
+
+.tg-builder__section {
+	flex: 0 0 auto;
+	max-width: 14em;
+	margin-right: 0.75em;
+}
+
+.tg-quiz-sections__table th {
+	padding: 0.25em 0.5em 0.25em 0;
+	text-align: left;
+	font-weight: 600;
+}
+
+.tg-quiz-sections__table td {
+	padding: 0.2em 0.5em 0.2em 0;
+}
+
+/* Matching partner and rating-scale score on a composer row (QuestionForm::answerRow). */
+.tg-compose__match {
+	flex: 1 1 12em;
+}
+
+.tg-compose__score {
+	flex: none;
+	align-self: center;
 	white-space: nowrap;
 }

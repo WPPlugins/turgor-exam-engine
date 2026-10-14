@@ -156,7 +156,7 @@ final class UpgradePage
                     'turgor-exam-engine'
                 ),
                 'points'     => [
-                    __('Exam Mode - question palette, mark for review, sectional timers and cut-offs, English / Hindi papers, GATE calculator', 'turgor-exam-engine'),
+                    __('Exam Mode - question palette, mark for review, sectional timers and cut-offs, partial marks for multiple choice (JEE Advanced style), English / Hindi papers, GATE calculator', 'turgor-exam-engine'),
                     __('Student Dashboard - scores over time, course progress and a study streak', 'turgor-exam-engine'),
                     __('Quiz Toolkit - import from Excel, CSV, Word and live Google Sheets', 'turgor-exam-engine'),
                 ],
@@ -190,7 +190,7 @@ final class UpgradePage
                     __('Duplicate a whole course, lesson or quiz as the start of the next one', 'turgor-exam-engine'),
                     __('Import students from a CSV and grant their course access in one go', 'turgor-exam-engine'),
                     __('Copy protection for lesson and quiz content', 'turgor-exam-engine'),
-                    __('Turn an imported LearnDash group into a sellable Product', 'turgor-exam-engine'),
+                    __('Moving from LearnDash: bring groups, bundles and WooCommerce products across as Products, and check paid courses moved over correctly', 'turgor-exam-engine'),
                 ],
             ],
         ];

@@ -263,8 +263,20 @@ final class Installer
      * not five. status is 'granted' | 'pending' | 'refunded' | 'failed' -
      * the same four outcomes UnlockCourse::handle() already produces,
      * named instead of left as an HTTP code nothing stores.
+     *
+     * 1.29.0 adds turgee_quiz_attempts.excluded_from_limit - a NOT NULL
+     * DEFAULT 0 column, which dbDelta adds on its own. An admin resetting a
+     * student's retakes (Admin\Results) sets it on that student's finished
+     * attempts, so they stop counting against the quiz's retake limit while
+     * their scores stay on record. Deleting the attempts instead would have
+     * thrown away the very history a teacher looks at before deciding.
+     *
+     * Also 1.29.0: turgee_question_answers.match_text, nullable - the partner
+     * a matching (matrix_sort_answer) question pairs each item with.
+     * WpProQuiz kept it as `_sortString`; it was not imported before, so a
+     * matching question needs the question import run again to get it.
      */
-    public const SCHEMA_VERSION = '1.28.0';
+    public const SCHEMA_VERSION = '1.29.0';
     public const VERSION_OPTION = 'turgee_lms_schema_version';
 
     public static function install(): void
@@ -706,6 +718,7 @@ final class Installer
                 text_alt text NULL,
                 is_correct tinyint(1) NOT NULL DEFAULT 0,
                 points decimal(10,4) NULL,
+                match_text text NULL,
                 PRIMARY KEY  (id),
                 KEY question_order (question_id, position)
             ) ENGINE=InnoDB {$collate};",
@@ -754,6 +767,7 @@ final class Installer
                 time_spent_seconds int(10) unsigned NULL,
                 question_snapshot longtext NULL,
                 violation_count int(10) unsigned NOT NULL DEFAULT 0,
+                excluded_from_limit tinyint(1) NOT NULL DEFAULT 0,
                 PRIMARY KEY  (id),
                 KEY quiz (quiz_id),
                 KEY status (status),

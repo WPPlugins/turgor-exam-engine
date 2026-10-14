@@ -113,7 +113,7 @@ final class QuestionDraft
             // question is a single row holding the whole sentence.
             'answers'         => $type === 'cloze_answer'
                 ? self::clozeAnswer($raw)
-                : self::choiceAnswers($raw),
+                : ($type === 'essay' ? [] : self::choiceAnswers($raw)),
             'title'           => isset($raw['title']) ? sanitize_text_field((string) $raw['title']) : '',
             'text'            => wp_kses_post((string) ($raw['text'] ?? '')),
             'points'          => isset($raw['points']) ? (float) $raw['points'] : 0.0,
@@ -130,6 +130,8 @@ final class QuestionDraft
                 : null,
             'category_id'     => trim($category) === '' ? null : QuestionCategoryWriter::getOrCreate($category),
             'difficulty'      => isset($raw['difficulty']) ? sanitize_key((string) $raw['difficulty']) : '',
+            'topic'           => isset($raw['topic']) ? sanitize_text_field((string) $raw['topic']) : '',
+            'subtopic'        => isset($raw['subtopic']) ? sanitize_text_field((string) $raw['subtopic']) : '',
             'hint'            => wp_kses_post((string) ($raw['hint'] ?? '')),
             'explanation'     => wp_kses_post((string) ($raw['explanation'] ?? '')),
             'partial_marking' => ! empty($raw['partial_marking']),
@@ -149,7 +151,8 @@ final class QuestionDraft
         $answers = [];
 
         foreach (self::rawAnswers($raw) as $answer) {
-            $text = wp_kses_post((string) ($answer['text'] ?? ''));
+            $text  = wp_kses_post((string) ($answer['text'] ?? ''));
+            $match = wp_kses_post((string) ($answer['match_text'] ?? ''));
 
             // A BLANK ROW IS NOT AN ANSWER. The form renders four boxes so
             // there is somewhere to type; a question with two answers filled
@@ -157,7 +160,9 @@ final class QuestionDraft
             // that a student can pick and can never be right. An answer that
             // is only an image (the row's "Add image") is not blank, though:
             // it has nothing left once tags are stripped, and was dropped.
-            if (! QuestionWriter::hasContent($text)) {
+            // A matching pair with only its right-hand side filled is still
+            // a row somebody started - the writer says what it lacks.
+            if (! QuestionWriter::hasContent($text) && ! QuestionWriter::hasContent($match)) {
                 continue;
             }
 
@@ -165,6 +170,14 @@ final class QuestionDraft
                 'text'       => $text,
                 'text_alt'   => wp_kses_post((string) ($answer['text_alt'] ?? '')),
                 'is_correct' => ! empty($answer['correct']),
+                'match_text' => $match,
+                // A rating scale's score for this point, or an imported
+                // answer's own marks carried through the question bank's
+                // editor - see QuestionForm::answerRow(). Absent, the
+                // question's marks apply.
+                'points'     => isset($answer['points']) && is_numeric(trim((string) $answer['points']))
+                    ? (float) $answer['points']
+                    : null,
             ];
         }
 

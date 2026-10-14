@@ -411,13 +411,19 @@
 }
 
 .tg-quiz__tag {
-	margin-left: 0.5em;
+	margin: 0 0.5em;
 	padding: 0.1em 0.5em;
 	border: 1px solid currentColor;
 	border-radius: 999px;
 	font-size: 0.75em;
 	white-space: nowrap;
 	opacity: 0.8;
+}
+
+/* A tag on its own line ("Your order") stays a pill, not a full-width box. */
+p.tg-quiz__tag {
+	width: fit-content;
+	margin: 0.75em 0 0.25em;
 }
 
 .tg-quiz__explanation {
@@ -610,4 +616,103 @@
 
 .tg-quiz__report-status--ok {
 	border-left-color: currentColor;
+}
+
+/* A section heading over its questions (Player.prototype.draw). */
+.tg-quiz__section {
+	margin: 1.5em 0 0.5em;
+	padding-bottom: 0.35em;
+	border-bottom: 1px solid currentColor;
+	font-size: 1.05em;
+	opacity: 0.85;
+}
+
+/* ------------------------------------------------------------------
+   Essay, sorting, matching (quiz-player.js essayBox/sorter/matcher)
+   ------------------------------------------------------------------ */
+
+.tg-quiz__essay-input {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 10em;
+	padding: 0.6em 0.75em;
+	font: inherit;
+}
+
+.tg-quiz__sort {
+	margin: 0.5em 0;
+	padding-left: 1.5em;
+}
+
+.tg-quiz__sort-item {
+	display: flex;
+	gap: 0.5em;
+	align-items: center;
+	margin: 0.35em 0;
+	padding: 0.5em 0.75em;
+	border: 1px solid rgba(0, 0, 0, 0.15);
+	border-radius: 4px;
+}
+
+.tg-quiz__sort-text {
+	flex: 1 1 auto;
+}
+
+.tg-quiz__sort-up,
+.tg-quiz__sort-down {
+	flex: none;
+	/* A comfortable tap target even where the theme sets small button text. */
+	min-width: max(2.25em, 44px);
+	min-height: max(2.25em, 44px);
+	cursor: pointer;
+}
+
+.tg-quiz__match-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5em 1em;
+	align-items: center;
+	margin: 0.5em 0;
+}
+
+.tg-quiz__match-item {
+	flex: 1 1 12em;
+}
+
+.tg-quiz__match-row select {
+	flex: 1 1 12em;
+	max-width: 100%;
+	min-height: 2.25em;
+}
+
+.tg-quiz__sort-review {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1em 2em;
+}
+
+.tg-quiz__sort-column {
+	flex: 1 1 14em;
+}
+
+.tg-quiz__match-review {
+	margin: 0.5em 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tg-quiz__match-pair {
+	margin: 0.35em 0;
+}
+
+.tg-quiz__match-pair.is-wrong .tg-quiz__match-given {
+	text-decoration: line-through;
+}
+
+.tg-quiz__essay-given {
+	white-space: pre-wrap;
+}
+
+.tg-quiz__pending {
+	font-style: italic;
 }

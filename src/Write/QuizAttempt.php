@@ -8,6 +8,7 @@ if (! defined('ABSPATH')) {
 }
 
 use Turgor\LMS\Import\Writer;
+use Turgor\LMS\Read\PaperReader;
 use Turgor\LMS\Schema\Tables;
 use Turgor\LMS\Score\ClozeTemplate;
 use Turgor\LMS\Score\FreeAnswer;
@@ -261,7 +262,41 @@ final class QuizAttempt
             return false;
         }
 
-        $selected = array_values(array_unique(array_map('intval', $selected)));
+        $type = self::questionType($questionId);
+
+        // Deduplicated for a choice, which is a set. NOT for a matching
+        // question, whose answer is positional - item i was given partner
+        // selected[i], and -1 means "not matched yet" - so two -1s are two
+        // different items, not a repeat. A sorting answer is an order, which
+        // array_unique keeps.
+        $selected = $type === 'matrix_sort_answer'
+            ? array_values(array_map('intval', $selected))
+            : array_values(array_unique(array_map('intval', $selected)));
+
+        // A sorting question's items and a matching question's partners
+        // reach the student as SLOTS, because their positions are the answer
+        // key (PaperReader::permutation()). Turned back into positions here,
+        // and anything that is not a slot on this paper is dropped.
+        if ($type === 'sort_answer' || $type === 'matrix_sort_answer') {
+            $slots = PaperReader::permutation(
+                $attemptId,
+                $questionId,
+                self::answerCount($questionId),
+                $type === 'sort_answer' ? 'sort' : 'match'
+            );
+
+            $mapped = [];
+
+            foreach ($selected as $slot) {
+                if (isset($slots[$slot])) {
+                    $mapped[] = $slots[$slot];
+                } elseif ($type === 'matrix_sort_answer') {
+                    $mapped[] = -1;
+                }
+            }
+
+            $selected = $mapped;
+        }
 
         // Positional, and NOT deduplicated. Two gaps in one sentence can
         // legitimately want the same word, and the index is which gap this
@@ -272,9 +307,17 @@ final class QuizAttempt
         // Which of the two a question uses is decided by its TYPE, not by
         // which array happens to be non-empty. A client sending both would
         // otherwise get whichever branch was written first.
-        $typedType = self::typedTextType($questionId);
+        $typed = in_array($type, self::TYPED, true);
 
-        $answered = $typedType !== null ? ClozeTemplate::attempted($filled) : $selected !== [];
+        if ($type === 'essay') {
+            $answered = isset($filled[0]) && trim(wp_strip_all_tags($filled[0])) !== '';
+        } elseif ($typed) {
+            $answered = ClozeTemplate::attempted($filled);
+        } elseif ($type === 'matrix_sort_answer') {
+            $answered = array_filter($selected, static fn (int $p): bool => $p >= 0) !== [];
+        } else {
+            $answered = $selected !== [];
+        }
 
         Writer::query(
             $wpdb->prepare(
@@ -293,10 +336,10 @@ final class QuizAttempt
                 (int) $attempt->quiz_id,
                 $sectionId,
                 $questionId,
-                (string) wp_json_encode($typedType !== null ? [] : $selected),
-                (string) wp_json_encode($typedType !== null ? $filled : []),
+                (string) wp_json_encode($typed ? [] : $selected),
+                (string) wp_json_encode($typed ? $filled : []),
                 $answered ? 'answered' : 'not_answered',
-                self::marksCorrect($questionId, $selected, $filled, $typedType) ? 1 : 0,
+                self::marksCorrect($questionId, $selected, $filled, $type) ? 1 : 0,
                 gmdate('Y-m-d H:i:s')
             ),
             sprintf('answer to question %d', $questionId)
@@ -306,31 +349,30 @@ final class QuizAttempt
     }
 
     /**
-     * 'cloze_answer' or 'free_answer' when this question is answered by
-     * typing rather than choosing, null otherwise. Both are stored and
-     * marked through $filled rather than $selected - the difference between
-     * them is only which class does the comparing.
+     * Types answered by typing rather than choosing - stored and marked
+     * through $filled rather than $selected. An essay is typed too; nothing
+     * compares it, a teacher reads it.
      */
-    private static function typedTextType(int $questionId): ?string
+    private const TYPED = ['cloze_answer', 'free_answer', 'essay'];
+
+    private static function questionType(int $questionId): string
     {
         global $wpdb;
 
-        $type = $wpdb->get_var($wpdb->prepare(
+        return (string) $wpdb->get_var($wpdb->prepare(
             'SELECT type FROM %i WHERE id = %d',
             Tables::questions(),
             $questionId
         ));
-
-        return in_array((string) $type, ['cloze_answer', 'free_answer'], true) ? (string) $type : null;
     }
 
     /**
      * @param int[]    $selected
      * @param string[] $filled
      */
-    private static function marksCorrect(int $questionId, array $selected, array $filled, ?string $typedType): bool
+    private static function marksCorrect(int $questionId, array $selected, array $filled, string $type): bool
     {
-        if ($typedType === 'cloze_answer') {
+        if ($type === 'cloze_answer') {
             $template = ClozeTemplate::forQuestion($questionId);
 
             // A cloze question with no answer row has nothing to mark
@@ -341,13 +383,38 @@ final class QuizAttempt
             return $template !== null && $template->isCorrect($filled);
         }
 
-        if ($typedType === 'free_answer') {
+        if ($type === 'free_answer') {
             $freeAnswer = FreeAnswer::forQuestion($questionId);
 
             // Same reasoning as cloze: a free-answer question with nothing
             // accepted has nothing to mark against, and marking it correct
             // would hand out free marks for a defect rather than repairing it.
             return $freeAnswer !== null && $freeAnswer->isCorrect($filled[0] ?? '');
+        }
+
+        switch ($type) {
+            case 'essay':
+                // A teacher marks it - markManually(). Never right by itself.
+                return false;
+
+            case 'assessment_answer':
+                // A scale has no wrong point: what it earns is the chosen
+                // point's score (scaleAward()).
+                return $selected !== [];
+
+            case 'sort_answer':
+                // The answer rows ARE the correct order, by position, so
+                // right is the student's order being 0, 1, 2 ... n-1.
+                $count = self::answerCount($questionId);
+
+                return $count > 0 && $selected === range(0, $count - 1);
+
+            case 'matrix_sort_answer':
+                // Item i's partner is match i: right is every item given its
+                // own partner.
+                $count = self::answerCount($questionId);
+
+                return $count > 0 && $selected === range(0, $count - 1);
         }
 
         return self::isCorrect($questionId, $selected);
@@ -395,36 +462,7 @@ final class QuizAttempt
         // foreach - on a 50-question paper, 100 extra round trips at the
         // exact moment load is highest: many students finishing the same
         // exam within the same few seconds.
-        $givenByQuestion = self::givenAll($attemptId);
-
-        $selections = [];
-
-        foreach ($questionIds as $questionId) {
-            $given = $givenByQuestion[$questionId] ?? null;
-
-            if ($given !== null) {
-                $selections[$questionId] = self::selectionOf($given);
-            }
-        }
-
-        $penalties = QuestionPoints::penaltiesForChoices($selections);
-
-        $answers = [];
-
-        foreach ($questionIds as $questionId) {
-            $given = $givenByQuestion[$questionId] ?? null;
-
-            $answers[] = [
-                'question_id' => $questionId,
-                'answered'    => $given !== null && $given->status === 'answered',
-                'correct'     => $given !== null && (int) $given->is_correct === 1,
-
-                // What the options this student actually chose cost, when the
-                // paper prices its answers individually. Null everywhere else,
-                // which leaves the quiz-level rate in charge.
-                'penalty'     => $given === null ? null : ($penalties[$questionId] ?? null),
-            ];
-        }
+        $answers = self::paperAnswers($questionIds, self::givenAll($attemptId));
 
         $graded = Grader::grade($answers, $points);
 
@@ -441,6 +479,7 @@ final class QuizAttempt
                             correct_count = %d,
                             wrong_count = %d,
                             unanswered_count = %d,
+                            not_evaluated_count = %d,
                             time_spent_seconds = %d
                       WHERE id = %d AND status = %s',
                     Tables::attempts(),
@@ -451,6 +490,7 @@ final class QuizAttempt
                     $graded['correct'],
                     $graded['wrong'],
                     $graded['unanswered'],
+                    $graded['pending'],
                     self::elapsed($attempt),
                     $attemptId,
                     'in_progress'
@@ -466,10 +506,14 @@ final class QuizAttempt
             $claimed = (int) $wpdb->rows_affected === 1;
 
             if ($claimed) {
-                self::writeAwards($attemptId, $graded['awarded']);
+                self::writeAwards($attemptId, $graded['awarded'], $answers);
             }
 
-            $wpdb->query($claimed ? 'COMMIT' : 'ROLLBACK');
+            if ($claimed) {
+                $wpdb->query('COMMIT');
+            } else {
+                $wpdb->query('ROLLBACK');
+            }
         } catch (\Throwable $e) {
             $wpdb->query('ROLLBACK');
 
@@ -541,20 +585,30 @@ final class QuizAttempt
     }
 
     /**
-     * @param array<int, float> $awarded
+     * @param array<int, float>          $awarded
+     * @param list<array<string, mixed>> $answers paperAnswers() - which essays are still unmarked.
      */
-    private static function writeAwards(int $attemptId, array $awarded): void
+    private static function writeAwards(int $attemptId, array $awarded, array $answers = []): void
     {
         global $wpdb;
+
+        $pending = [];
+
+        foreach ($answers as $answer) {
+            if (! empty($answer['pending'])) {
+                $pending[(int) $answer['question_id']] = true;
+            }
+        }
 
         foreach ($awarded as $questionId => $points) {
             Writer::query(
                 $wpdb->prepare(
                     'UPDATE %i
-                        SET points_awarded = %f
+                        SET points_awarded = %f, evaluated = %d
                       WHERE attempt_id = %d AND question_id = %d',
                     Tables::attemptAnswers(),
                     $points,
+                    isset($pending[(int) $questionId]) ? 0 : 1,
                     $attemptId,
                     (int) $questionId
                 ),
@@ -582,6 +636,10 @@ final class QuizAttempt
             'correct'        => (int) $attempt->correct_count,
             'wrong'          => (int) $attempt->wrong_count,
             'unanswered'     => (int) $attempt->unanswered_count,
+
+            // Essays still waiting for a teacher: the score above leaves them
+            // out until they are marked on the Results screen.
+            'pending'        => (int) ($attempt->not_evaluated_count ?? 0),
             'passed'         => self::passed($attempt),
             'already_graded' => $alreadyGraded,
         ];
@@ -594,6 +652,15 @@ final class QuizAttempt
      * safe direction, and consistent with CompletionRules so a student cannot
      * be told they passed and then refused the lesson.
      */
+    /**
+     * Whether a finished attempt row passed - for a screen listing attempts,
+     * which must agree with what the student was told.
+     */
+    public static function rowPassed(object $attempt): bool
+    {
+        return self::passed($attempt);
+    }
+
     private static function passed(object $attempt): bool
     {
         $max = $attempt->max_score === null ? 0.0 : (float) $attempt->max_score;
@@ -691,13 +758,153 @@ final class QuizAttempt
     {
         global $wpdb;
 
+        // An attempt an admin has reset (resetAllowance()) is still on
+        // record, with its score, and no longer spends an attempt.
         return (int) $wpdb->get_var($wpdb->prepare(
             "SELECT COUNT(*) FROM %i
-              WHERE user_id = %d AND quiz_id = %d AND status <> 'in_progress'",
+              WHERE user_id = %d AND quiz_id = %d AND status <> 'in_progress'
+                AND excluded_from_limit = 0",
             Tables::attempts(),
             $userId,
             $quizId
         ));
+    }
+
+    /**
+     * Gives a student their retakes back on one quiz.
+     *
+     * Their finished attempts stop counting against the retake limit; the
+     * attempts themselves, and their scores, stay. An attempt still in
+     * progress is left alone - it has not been counted yet anyway.
+     *
+     * @return int How many attempts no longer count.
+     */
+    public static function resetAllowance(int $userId, int $quizId): int
+    {
+        global $wpdb;
+
+        $updated = $wpdb->query($wpdb->prepare(
+            "UPDATE %i SET excluded_from_limit = 1
+              WHERE user_id = %d AND quiz_id = %d AND status <> 'in_progress'
+                AND excluded_from_limit = 0",
+            Tables::attempts(),
+            $userId,
+            $quizId
+        ));
+
+        return is_int($updated) ? $updated : 0;
+    }
+
+    /**
+     * Marks a submitted attempt again, against the questions and answer keys
+     * as they are now.
+     *
+     * submit() never re-grades, on purpose: a double-tap must not produce two
+     * marks for one paper. This is the deliberate opposite, for after an
+     * admin has corrected a key or a question's marks - every recorded answer
+     * is checked again and the score, counts and per-question awards are
+     * rewritten. The paper is the quiz's current one, the same paper submit()
+     * grades; the attempt keeps its submitted time and time spent, and no
+     * "graded" email is sent a second time.
+     *
+     * @return array<string, mixed>|null The new result; null when there is no
+     *         such attempt or it has not been submitted.
+     */
+    public static function regrade(int $attemptId): ?array
+    {
+        global $wpdb;
+
+        $attempt = $wpdb->get_row($wpdb->prepare(
+            'SELECT * FROM %i WHERE id = %d',
+            Tables::attempts(),
+            $attemptId
+        ));
+
+        if ($attempt === null || (string) $attempt->status === 'in_progress') {
+            return null;
+        }
+
+        $quizId      = (int) $attempt->quiz_id;
+        $points      = QuestionPoints::forQuiz($quizId);
+        $questionIds = self::paperQuestions($quizId);
+
+        $given   = self::givenAll($attemptId);
+        $types   = self::typesOf($questionIds);
+        $correct = [];
+
+        foreach ($questionIds as $questionId) {
+            if (! isset($given[$questionId])) {
+                continue;
+            }
+
+            $row     = $given[$questionId];
+            $decoded = $row->filled === null ? [] : json_decode((string) $row->filled, true);
+            $filled  = is_array($decoded) ? array_values(array_map('strval', $decoded)) : [];
+
+            $correct[$questionId] = QuestionTypes::isManuallyMarked($types[$questionId] ?? '')
+                // A teacher's verdict stands; nothing here can re-derive it.
+                ? (int) $row->is_correct === 1
+                : self::marksCorrect($questionId, self::selectionOf($row), $filled, $types[$questionId] ?? '');
+        }
+
+        $answers = self::paperAnswers($questionIds, $given, $correct);
+
+        $graded = Grader::grade($answers, $points);
+
+        $wpdb->query('START TRANSACTION');
+
+        try {
+            foreach ($correct as $questionId => $isCorrect) {
+                Writer::query(
+                    $wpdb->prepare(
+                        'UPDATE %i SET is_correct = %d WHERE attempt_id = %d AND question_id = %d',
+                        Tables::attemptAnswers(),
+                        $isCorrect ? 1 : 0,
+                        $attemptId,
+                        $questionId
+                    ),
+                    sprintf('re-marking question %d', $questionId)
+                );
+            }
+
+            Writer::query(
+                $wpdb->prepare(
+                    'UPDATE %i
+                        SET score = %f,
+                            max_score = %f,
+                            correct_count = %d,
+                            wrong_count = %d,
+                            unanswered_count = %d,
+                            not_evaluated_count = %d
+                      WHERE id = %d',
+                    Tables::attempts(),
+                    $graded['score'],
+                    $graded['max_score'],
+                    $graded['correct'],
+                    $graded['wrong'],
+                    $graded['unanswered'],
+                    $graded['pending'],
+                    $attemptId
+                ),
+                sprintf('re-marking attempt %d', $attemptId)
+            );
+
+            self::writeAwards($attemptId, $graded['awarded'], $answers);
+
+            $wpdb->query('COMMIT');
+        } catch (\Throwable $e) {
+            $wpdb->query('ROLLBACK');
+
+            throw $e;
+        }
+
+        $fresh = $wpdb->get_row($wpdb->prepare(
+            'SELECT * FROM %i WHERE id = %d',
+            Tables::attempts(),
+            $attemptId
+        ));
+
+        return self::result($fresh, true);
     }
 
     /**
@@ -713,7 +920,7 @@ final class QuizAttempt
         global $wpdb;
 
         $rows = (array) $wpdb->get_results($wpdb->prepare(
-            'SELECT question_id, status, is_correct, selected FROM %i
+            'SELECT question_id, status, is_correct, selected, filled, evaluated, points_awarded FROM %i
               WHERE attempt_id = %d',
             Tables::attemptAnswers(),
             $attemptId
@@ -828,5 +1035,189 @@ final class QuizAttempt
         sort($selected);
 
         return $correct === $selected;
+    }
+
+    private static function answerCount(int $questionId): int
+    {
+        global $wpdb;
+
+        return (int) $wpdb->get_var($wpdb->prepare(
+            'SELECT COUNT(*) FROM %i WHERE question_id = %d',
+            Tables::questionAnswers(),
+            $questionId
+        ));
+    }
+
+    /**
+     * What a chosen point on an assessment scale earns: that point's score.
+     *
+     * @param int[] $selected
+     */
+    private static function scaleAward(int $questionId, array $selected): float
+    {
+        global $wpdb;
+
+        if ($selected === []) {
+            return 0.0;
+        }
+
+        return (float) $wpdb->get_var($wpdb->prepare(
+            'SELECT points FROM %i WHERE question_id = %d AND position = %d',
+            Tables::questionAnswers(),
+            $questionId,
+            $selected[0]
+        ));
+    }
+
+    /**
+     * question ID => type, for a whole paper in one query.
+     *
+     * @param int[] $questionIds
+     * @return array<int, string>
+     */
+    private static function typesOf(array $questionIds): array
+    {
+        global $wpdb;
+
+        if ($questionIds === []) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($questionIds), '%d'));
+
+        // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $placeholders only holds %d placeholders, one per value passed to prepare()
+        $rows = (array) $wpdb->get_results($wpdb->prepare(
+            "SELECT id, type FROM %i WHERE id IN ({$placeholders})",
+            Tables::questions(),
+            ...array_values($questionIds)
+        ));
+        // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+
+        $types = [];
+
+        foreach ($rows as $row) {
+            $types[(int) $row->id] = (string) $row->type;
+        }
+
+        return $types;
+    }
+
+    /**
+     * The Grader's input for one attempt: every question on the paper, with
+     * what was given for it.
+     *
+     * One place for submit() and regrade() so they cannot mark the same
+     * paper two ways. $correct, when given, replaces the is_correct stored at
+     * answer time - regrade()'s fresh marking against a corrected key.
+     *
+     * An essay keeps a teacher's mark once it has one (evaluated = 1) and is
+     * otherwise pending; an assessment earns its chosen point's score; only
+     * choice questions are priced per option.
+     *
+     * @param int[]             $questionIds
+     * @param array<int,object> $given
+     * @param array<int,bool>|null $correct
+     * @return list<array<string, mixed>>
+     */
+    private static function paperAnswers(array $questionIds, array $given, ?array $correct = null): array
+    {
+        $types      = self::typesOf($questionIds);
+        $selections = [];
+
+        foreach ($questionIds as $questionId) {
+            if (isset($given[$questionId]) && in_array($types[$questionId] ?? '', QuestionTypes::CHOICE, true)) {
+                $selections[$questionId] = self::selectionOf($given[$questionId]);
+            }
+        }
+
+        $penalties = QuestionPoints::penaltiesForChoices($selections);
+
+        $answers = [];
+
+        foreach ($questionIds as $questionId) {
+            $row      = $given[$questionId] ?? null;
+            $type     = $types[$questionId] ?? '';
+            $answered = $row !== null && $row->status === 'answered';
+
+            $answer = [
+                'question_id' => $questionId,
+                'answered'    => $answered,
+                'correct'     => $correct !== null
+                    ? ($correct[$questionId] ?? false)
+                    : $row !== null && (int) $row->is_correct === 1,
+                'penalty'     => $row === null ? null : ($penalties[$questionId] ?? null),
+            ];
+
+            if ($answered && $type === 'assessment_answer') {
+                $answer['award'] = self::scaleAward($questionId, self::selectionOf($row));
+                $answer['never_wrong'] = true;
+            }
+
+            if ($answered && QuestionTypes::isManuallyMarked($type)) {
+                if ((int) ($row->evaluated ?? 0) === 1 && $row->points_awarded !== null) {
+                    $answer['award'] = (float) $row->points_awarded;
+                } else {
+                    $answer['pending'] = true;
+                }
+            }
+
+            $answers[] = $answer;
+        }
+
+        return $answers;
+    }
+
+    /**
+     * A teacher's mark for one essay, then the attempt's score again.
+     *
+     * @return array<string, mixed> The attempt's new result.
+     * @throws \RuntimeException when this is not an answered essay on that attempt.
+     */
+    public static function markManually(int $attemptId, int $questionId, float $points): array
+    {
+        global $wpdb;
+
+        $row = $wpdb->get_row($wpdb->prepare(
+            'SELECT aa.status, q.type, a.status AS attempt_status
+               FROM %i aa
+               JOIN %i q ON q.id = aa.question_id
+               JOIN %i a ON a.id = aa.attempt_id
+              WHERE aa.attempt_id = %d AND aa.question_id = %d',
+            Tables::attemptAnswers(),
+            Tables::questions(),
+            Tables::attempts(),
+            $attemptId,
+            $questionId
+        ));
+
+        if ($row === null || ! QuestionTypes::isManuallyMarked((string) $row->type) || (string) $row->status !== 'answered') {
+            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there (esc_html() in admin notices, JSON in REST responses)
+            throw new \RuntimeException(__('There is no written answer to mark there.', 'turgor-exam-engine'));
+            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+
+        if ((string) $row->attempt_status === 'in_progress') {
+            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there (esc_html() in admin notices, JSON in REST responses)
+            throw new \RuntimeException(__('The attempt has not been submitted yet.', 'turgor-exam-engine'));
+            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+
+        $max    = QuestionPoints::forQuestions([$questionId])[$questionId]['award'] ?? 0.0;
+        $points = max(0.0, min($points, $max));
+
+        Writer::query(
+            $wpdb->prepare(
+                'UPDATE %i SET points_awarded = %f, evaluated = 1, is_correct = %d
+                  WHERE attempt_id = %d AND question_id = %d',
+                Tables::attemptAnswers(),
+                $points,
+                $points > 0.0 ? 1 : 0,
+                $attemptId,
+                $questionId
+            ),
+            sprintf('marking question %d', $questionId)
+        );
+
+        return (array) self::regrade($attemptId);
     }
 }

@@ -65,6 +65,7 @@ final class Kses
             'output'   => ['for', 'name'],
             'progress' => ['value', 'max'],
             'details'  => ['open'],
+            'datalist' => [],
             'summary'  => [],
             'noscript' => [],
             'time'     => ['datetime'],

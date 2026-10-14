@@ -379,17 +379,56 @@
 
 		var list = el('ol', 'tg-quiz__questions');
 		var offset = 0;
+		var titles = this.sectionTitles();
+		var shown = null;
 
 		for (var p = 0; p < this.page; p++) {
 			offset += pages[p].length;
 		}
 
 		for (var i = 0; i < current.length; i++) {
+			// A heading over each run of one section's questions, and again
+			// at the top of a page so a student always knows which part of
+			// the paper they are in.
+			if (titles && current[i].section_id !== shown) {
+				shown = current[i].section_id;
+
+				if (list.childNodes.length) {
+					this.root.appendChild(list);
+					list = el('ol', 'tg-quiz__questions');
+				}
+
+				if (titles[shown]) {
+					this.root.appendChild(el('h3', 'tg-quiz__section', titles[shown]));
+				}
+			}
+
 			list.appendChild(this.question(current[i], offset + i + 1));
 		}
 
 		this.root.appendChild(list);
 		this.root.appendChild(this.pager(pages.length));
+	};
+
+	/**
+	 * section id => title, or null when the paper has fewer than two
+	 * sections - one heading over the whole paper says nothing the quiz
+	 * title does not.
+	 */
+	Player.prototype.sectionTitles = function () {
+		var sections = this.paper.sections || [];
+
+		if (sections.length < 2) {
+			return null;
+		}
+
+		var titles = {};
+
+		for (var i = 0; i < sections.length; i++) {
+			titles[sections[i].id] = sections[i].title;
+		}
+
+		return titles;
 	};
 
 	Player.prototype.header = function () {
@@ -430,7 +469,7 @@
 		for (var i = 0; i < this.paper.questions.length; i++) {
 			var question = this.paper.questions[i];
 
-			if ((question.free_text || question.gaps) ? hasTyped(question.filled) : question.selected.length) {
+			if (isAnswered(question)) {
 				done++;
 			}
 		}
@@ -447,6 +486,21 @@
 	 * definitions of "answered" would show a student a count that disagreed
 	 * with the one they were marked on.
 	 */
+	function isAnswered(question) {
+		if (question.free_text || question.gaps) {
+			return hasTyped(question.filled);
+		}
+
+		// A matching answer is one slot per item, -1 for "not matched yet".
+		if (question.matrix) {
+			return question.selected.some(function (slot) {
+				return slot >= 0;
+			});
+		}
+
+		return question.selected.length > 0;
+	}
+
 	function hasTyped(filled) {
 		for (var i = 0; i < (filled || []).length; i++) {
 			if (String(filled[i]).trim() !== '') {
@@ -500,9 +554,21 @@
 
 		item.appendChild(html(el('div', 'tg-quiz__question-text'), question.text));
 
-		if (question.free_text) {
+		if (question.essay) {
+			item.appendChild(el('p', 'tg-quiz__instruction', this.text.writeEssay));
+			item.appendChild(this.essayBox(question));
+		} else if (question.free_text) {
 			item.appendChild(el('p', 'tg-quiz__instruction', this.text.typeAnswer));
 			item.appendChild(this.freeText(question));
+		} else if (question.sortable) {
+			item.appendChild(el('p', 'tg-quiz__instruction', this.text.putInOrder));
+			item.appendChild(this.sorter(question));
+		} else if (question.matrix) {
+			item.appendChild(el('p', 'tg-quiz__instruction', this.text.matchEach));
+			item.appendChild(this.matcher(question));
+		} else if (question.scale) {
+			item.appendChild(el('p', 'tg-quiz__instruction', this.text.rateIt));
+			item.appendChild(this.options(question));
 		} else if (question.gaps) {
 			item.appendChild(el('p', 'tg-quiz__instruction', this.text.fillGaps));
 			item.appendChild(this.gaps(question));
@@ -620,6 +686,169 @@
 
 		return wrap;
 	};
+
+	/**
+	 * An essay: a text area, saved through `filled` like a free answer.
+	 */
+	Player.prototype.essayBox = function (question) {
+		var wrap = el('div', 'tg-quiz__essay');
+		var self = this;
+		var input = document.createElement('textarea');
+
+		input.className = 'tg-quiz__essay-input';
+		input.rows = 8;
+		input.value = (question.filled || [])[0] || '';
+
+		input.addEventListener('input', function () {
+			question.filled = [input.value];
+
+			self.refreshProgress();
+			self.queueSave(question.id, null, question.filled);
+		});
+
+		wrap.appendChild(input);
+
+		return wrap;
+	};
+
+	/**
+	 * A sorting question: the items, with buttons to move each up or down.
+	 *
+	 * Buttons rather than drag and drop, so it works the same with a finger,
+	 * a mouse and a keyboard. The server sent SLOTS (`position`), never the
+	 * items' real order, and `selected` is the student's order of slots.
+	 * Untouched, the question is unanswered: the starting order is the
+	 * shuffle, not an answer.
+	 */
+	Player.prototype.sorter = function (question) {
+		var wrap = el('ol', 'tg-quiz__sort');
+		var self = this;
+		var text = {};
+		var order = [];
+
+		for (var i = 0; i < question.sortable.length; i++) {
+			text[question.sortable[i].position] = question.sortable[i].text;
+			order.push(question.sortable[i].position);
+		}
+
+		if (question.selected.length === order.length) {
+			order = question.selected.slice();
+		}
+
+		function move(from, to) {
+			var slot = order.splice(from, 1)[0];
+
+			order.splice(to, 0, slot);
+			question.selected = order.slice();
+
+			draw();
+			self.refreshProgress();
+			self.queueSave(question.id, question.selected, null);
+
+			// Keep focus on the button that was pressed, on the item's new row.
+			var buttons = wrap.querySelectorAll('.tg-quiz__sort-item')[to];
+
+			if (buttons) {
+				var again = buttons.querySelector(to < from ? '.tg-quiz__sort-up' : '.tg-quiz__sort-down')
+					|| buttons.querySelector('button');
+
+				if (again) {
+					again.focus();
+				}
+			}
+		}
+
+		function draw() {
+			while (wrap.firstChild) {
+				wrap.removeChild(wrap.firstChild);
+			}
+
+			order.forEach(function (slot, index) {
+				var row = el('li', 'tg-quiz__sort-item');
+
+				row.appendChild(html(el('span', 'tg-quiz__sort-text'), text[slot]));
+
+				var up = el('button', 'tg-quiz__sort-up', '↑');
+				up.type = 'button';
+				up.disabled = index === 0;
+				up.setAttribute('aria-label', self.text.moveUp);
+				up.addEventListener('click', function () {
+					move(index, index - 1);
+				});
+
+				var down = el('button', 'tg-quiz__sort-down', '↓');
+				down.type = 'button';
+				down.disabled = index === order.length - 1;
+				down.setAttribute('aria-label', self.text.moveDown);
+				down.addEventListener('click', function () {
+					move(index, index + 1);
+				});
+
+				row.appendChild(up);
+				row.appendChild(down);
+				wrap.appendChild(row);
+			});
+		}
+
+		draw();
+
+		return wrap;
+	};
+
+	/**
+	 * A matching question: each item with a list of the (shuffled) matches.
+	 * `selected[i]` is the slot chosen for item i, -1 for none yet.
+	 */
+	Player.prototype.matcher = function (question) {
+		var wrap = el('div', 'tg-quiz__match');
+		var self = this;
+		var selects = [];
+
+		question.matrix.items.forEach(function (itemRow, index) {
+			var row = el('label', 'tg-quiz__match-row');
+			var select = document.createElement('select');
+			var none = document.createElement('option');
+
+			none.value = '-1';
+			none.textContent = self.text.chooseMatch;
+			select.appendChild(none);
+
+			question.matrix.matches.forEach(function (match) {
+				var option = document.createElement('option');
+
+				option.value = String(match.position);
+				// A partner may carry HTML from the editor; an <option> can
+				// only show text, so it is read as text.
+				option.textContent = stripTags(match.text);
+				select.appendChild(option);
+			});
+
+			select.value = String(question.selected[index] !== undefined ? question.selected[index] : -1);
+
+			select.addEventListener('change', function () {
+				question.selected = selects.map(function (s) {
+					return Number(s.value);
+				});
+
+				self.refreshProgress();
+				self.queueSave(question.id, question.selected, null);
+			});
+
+			selects.push(select);
+
+			row.appendChild(html(el('span', 'tg-quiz__match-item'), itemRow.text));
+			row.appendChild(select);
+			wrap.appendChild(row);
+		});
+
+		return wrap;
+	};
+
+	// DOMParser, not innerHTML on a scratch element: a parsed document is
+	// inert, so nothing in the markup (an <img onerror>) can run.
+	function stripTags(markup) {
+		return new DOMParser().parseFromString(String(markup), 'text/html').body.textContent || '';
+	}
 
 	Player.prototype.options = function (question) {
 		var wrap = el('div', 'tg-quiz__options');
@@ -952,6 +1181,10 @@
 
 		box.appendChild(counts);
 
+		if (Number(this.result.pending) > 0) {
+			box.appendChild(el('p', 'tg-quiz__pending', (this.result.pending === 1 ? this.text.awaitingNoteOne : format(this.text.awaitingNote, [this.result.pending]))));
+		}
+
 		var review = el('button', 'tg-quiz__button tg-quiz__button--review', this.text.review);
 		var self = this;
 
@@ -1013,6 +1246,11 @@
 
 	Player.prototype.reviewQuestion = function (question, number, total) {
 		var verdict = question.answered ? (question.is_correct ? 'correct' : 'wrong') : 'blank';
+
+		// An essay nobody has marked yet is neither right nor wrong.
+		if (question.essay && question.answered && !question.essay.marked) {
+			verdict = 'awaiting';
+		}
 		var item = el('li', 'tg-quiz__question tg-quiz__question--' + verdict);
 
 		var head = el('div', 'tg-quiz__question-head');
@@ -1032,6 +1270,44 @@
 		}
 
 		item.appendChild(html(el('div', 'tg-quiz__question-text'), question.text));
+
+		var special = null;
+
+		if (question.essay) {
+			special = el('div', 'tg-quiz__essay-review');
+			special.appendChild(el('p', 'tg-quiz__tag', this.text.yourAnswer));
+			special.appendChild(el('p', 'tg-quiz__essay-given', question.essay.given));
+		} else if (question.sorting) {
+			special = this.reviewList(this.text.yourOrder, question.sorting.given, this.text.correctOrder, question.sorting.correct);
+		} else if (question.matching) {
+			special = el('ul', 'tg-quiz__match-review');
+
+			for (var m = 0; m < question.matching.length; m++) {
+				var pair = question.matching[m];
+				var line = el('li', 'tg-quiz__match-pair ' + (pair.correct ? 'is-correct' : 'is-wrong'));
+
+				line.appendChild(html(el('span', 'tg-quiz__match-item'), pair.item));
+				line.appendChild(el('span', 'tg-quiz__match-given', ' → ' + (pair.given ? stripTags(pair.given) : '—')));
+
+				if (!pair.correct) {
+					line.appendChild(el('span', 'tg-quiz__gap-accepted', stripTags(pair.match)));
+				}
+
+				special.appendChild(line);
+			}
+		}
+
+		if (special) {
+			item.appendChild(special);
+
+			if (question.explanation) {
+				item.appendChild(this.explanation(question.explanation));
+			}
+
+			item.appendChild(this.reportControl(question));
+
+			return item;
+		}
 
 		if (question.free_answer) {
 			item.appendChild(this.reviewFreeAnswer(question.free_answer));
@@ -1242,6 +1518,29 @@
 	 * The point of a review is finding out WHICH word was wrong, and what would
 	 * have been accepted instead.
 	 */
+	/**
+	 * Two lists side by side: what the student gave, and the answer.
+	 */
+	Player.prototype.reviewList = function (givenLabel, given, correctLabel, correct) {
+		var wrap = el('div', 'tg-quiz__sort-review');
+
+		[[givenLabel, given], [correctLabel, correct]].forEach(function (pair) {
+			var column = el('div', 'tg-quiz__sort-column');
+			var list = el('ol', null);
+
+			column.appendChild(el('p', 'tg-quiz__tag', pair[0]));
+
+			(pair[1].length ? pair[1] : ['—']).forEach(function (text) {
+				list.appendChild(html(el('li', null), text));
+			});
+
+			column.appendChild(list);
+			wrap.appendChild(column);
+		});
+
+		return wrap;
+	};
+
 	Player.prototype.reviewGaps = function (cloze) {
 		var list = el('ol', 'tg-quiz__gaps');
 

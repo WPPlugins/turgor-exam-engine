@@ -11,9 +11,9 @@ use Throwable;
 use Turgor\LMS\Assets;
 use Turgor\LMS\Content\Types;
 use Turgor\LMS\Read\PaperReader;
-use Turgor\LMS\Read\QuestionCategories;
 use Turgor\LMS\Read\QuestionSearch;
 use Turgor\LMS\Render\Kses;
+use Turgor\LMS\Render\ProUpsell;
 use Turgor\LMS\Score\QuestionTypes;
 use Turgor\LMS\Write\QuestionWriter;
 use Turgor\LMS\Write\QuizSettings;
@@ -121,12 +121,14 @@ final class QuizBuilder
             // different capability question from the write, and reusing one
             // token for both means a leak of the read token is a write token.
             'nonce'    => wp_create_nonce(self::SEARCH_ACTION),
+            'editUrl'  => QuestionBank::url(['action' => 'edit', 'question' => '__ID__']),
             'strings'  => [
                 'searching' => __('Searching…', 'turgor-exam-engine'),
                 'none'      => __('No questions match that.', 'turgor-exam-engine'),
                 'failed'    => __('Search failed. Please try again.', 'turgor-exam-engine'),
                 'add'       => __('Add', 'turgor-exam-engine'),
                 'remove'    => __('Remove', 'turgor-exam-engine'),
+                'edit'      => __('Edit', 'turgor-exam-engine'),
                 'short'     => __('Type at least two characters.', 'turgor-exam-engine'),
             ],
         ]);
@@ -172,16 +174,27 @@ final class QuizBuilder
                     'turgor-exam-engine'
                 )
             );
-        } else {
-            // Settings need a real turgee_quizzes row to attach the
-            // uses_default_* flags to - a quiz that does not exist yet has
-            // nothing for this section to read or write, same reason the
-            // questions list below is empty for a new quiz too.
-            self::renderSettings($quizId);
+        }
+
+        // On a new quiz too. It has no row yet, so it shows what it will get
+        // - every setting on the site default - and save() creates the row
+        // and writes whatever the editor changed, in the same Update.
+        self::renderSettings($quizId);
+
+        $sections = $quizId > 0 ? QuizStructure::sections($quizId) : [];
+
+        if ($quizId > 0) {
+            self::renderSections($sections);
         }
 
         $chosen    = $quizId > 0 ? QuizStructure::questionIds($quizId) : [];
         $questions = self::decorate(QuestionSearch::byIds($chosen));
+        $placed    = $quizId > 0 ? QuizStructure::questionSections($quizId) : [];
+
+        // What a question added by search gets, cloned by quiz-builder.js.
+        if ($sections !== []) {
+            echo wp_kses(self::sectionSelect($sections, 0, null), Kses::allowed());
+        }
 
         // THE LIST IS ALWAYS POSTED, EVEN WHEN IT IS EMPTY. A browser sends
         // no key at all for zero inputs, so without this a brand-new quiz -
@@ -196,7 +209,7 @@ final class QuizBuilder
         echo '<ol class="tg-builder__steps" data-tg-builder-steps>';
 
         foreach ($questions as $question) {
-            echo wp_kses(self::row($question), Kses::allowed());
+            echo wp_kses(self::row($question, $sections, $placed[$question['id']] ?? 0), Kses::allowed());
         }
 
         echo '</ol>';
@@ -208,7 +221,7 @@ final class QuizBuilder
         );
 
         self::renderSearch();
-        self::renderComposer();
+        self::renderComposer((int) $post->ID);
 
         echo '</div>';
     }
@@ -223,18 +236,37 @@ final class QuizBuilder
      */
     private static function renderSettings(int $quizId): void
     {
-        $own      = QuizSettings::ownValues($quizId);
+        $own = $quizId > 0 ? QuizSettings::ownValues($quizId) : [
+            'time_limit'                      => null,
+            'passing_percent'                 => null,
+            'max_attempts'                    => null,
+            'questions_per_page'              => null,
+            'uses_default_time_limit'         => true,
+            'uses_default_passing_percent'    => true,
+            'uses_default_max_attempts'       => true,
+            'uses_default_questions_per_page' => true,
+        ];
         $defaults = QuizSettings::defaults();
 
         echo '<fieldset class="tg-quiz-settings"><legend>'
             . esc_html__('Quiz settings', 'turgor-exam-engine') . '</legend>';
 
+        // Minutes on screen, seconds in the column - nobody sets a three-hour
+        // paper as 10800. The field has its own name so a client still
+        // posting turgee_quiz_settings[time_limit] in seconds keeps working.
         self::settingRow(
             'time_limit',
-            __('Time limit (seconds)', 'turgor-exam-engine'),
-            $own['time_limit'],
+            __('Time limit (minutes)', 'turgor-exam-engine'),
+            QuizSettings::secondsToMinutes($own['time_limit']),
             $own['uses_default_time_limit'],
-            $defaults['time_limit'] === null ? __('untimed', 'turgor-exam-engine') : $defaults['time_limit']
+            $defaults['time_limit'] === null
+                ? __('untimed', 'turgor-exam-engine')
+                : sprintf(
+                    /* translators: %s: a number of minutes */
+                    __('%s min', 'turgor-exam-engine'),
+                    QuizSettings::secondsToMinutes($defaults['time_limit'])
+                ),
+            'time_limit_minutes'
         );
 
         self::settingRow(
@@ -283,7 +315,9 @@ final class QuizBuilder
      */
     private static function renderShuffleRow(int $quizId): void
     {
-        $randomization = QuizStructure::randomization($quizId);
+        $randomization = $quizId > 0
+            ? QuizStructure::randomization($quizId)
+            : ['questions' => false, 'answers' => false];
 
         printf(
             '<p class="tg-quiz-settings__row"><label><input type="checkbox" name="turgee_quiz_randomize_questions" '
@@ -310,7 +344,7 @@ final class QuizBuilder
         printf(
             '<p class="tg-quiz-settings__row"><label><input type="checkbox" name="turgee_quiz_open_to_all" '
                 . 'value="1" %s> %s</label><br><span class="description">%s</span></p>',
-            checked(QuizStructure::openToAll($quizId), true, false),
+            checked($quizId > 0 && QuizStructure::openToAll($quizId), true, false),
             esc_html__('Open to every signed-in student', 'turgor-exam-engine'),
             esc_html__('For a standalone mock test: anyone signed in can take it from its own page, without a course or an enrolment. Leave off for a quiz that should only open inside its course.', 'turgor-exam-engine')
         );
@@ -318,7 +352,9 @@ final class QuizBuilder
 
     private static function renderNegativeMarkingRow(int $quizId): void
     {
-        $negative = QuizStructure::negativeMarking($quizId);
+        $negative = $quizId > 0
+            ? QuizStructure::negativeMarking($quizId)
+            : ['enabled' => false, 'rate' => 0.0];
         $percent  = round($negative['rate'] * 100, 2);
 
         printf(
@@ -348,16 +384,22 @@ final class QuizBuilder
      * quiz-builder.js dims it for clarity; save() is what actually decides
      * whether the posted value gets written, from the checkbox alone.
      */
-    private static function settingRow(string $setting, string $label, ?string $value, bool $usesDefault, string $defaultDisplay): void
-    {
+    private static function settingRow(
+        string $setting,
+        string $label,
+        ?string $value,
+        bool $usesDefault,
+        string $defaultDisplay,
+        string $inputName = ''
+    ): void {
         printf(
             '<p class="tg-quiz-settings__row" data-tg-setting-row>'
-            . '<label>%s <input type="number" step="any" name="turgee_quiz_settings[%s]" value="%s" data-tg-setting-value></label> '
+            . '<label>%s <input type="number" step="any" min="0" name="turgee_quiz_settings[%s]" value="%s" data-tg-setting-value></label> '
             . '<label class="tg-quiz-settings__default">'
             . '<input type="checkbox" name="turgee_quiz_settings_use_default[%s]" value="1" %s data-tg-setting-default> %s'
             . '</label></p>',
             esc_html($label),
-            esc_attr($setting),
+            esc_attr($inputName === '' ? $setting : $inputName),
             esc_attr((string) $value),
             esc_attr($setting),
             checked($usesDefault, true, false),
@@ -366,6 +408,71 @@ final class QuizBuilder
                 __('Use site default (currently: %s)', 'turgor-exam-engine'),
                 $defaultDisplay
             ))
+        );
+    }
+
+    /**
+     * The paper's sections: Reasoning, Quantitative Aptitude and so on.
+     *
+     * Students see each section's title as a heading over its questions.
+     * A section time limit is Exam Mode's (Pro); the standard player times
+     * the whole quiz, and the screen says so rather than offering a box that
+     * looks like it does something on its own.
+     *
+     * @param list<array{id:int, title:string, position:int, time_limit:?int}> $sections
+     */
+    private static function renderSections(array $sections): void
+    {
+        printf(
+            '<fieldset class="tg-quiz-settings tg-quiz-sections"><legend>%s</legend><p class="description">%s</p>',
+            esc_html__('Sections', 'turgor-exam-engine'),
+            esc_html__('Split the paper into parts, such as Reasoning and Quantitative Aptitude. Students see each title as a heading over its questions, and each question below has a box to choose its section. A new section can be chosen for questions once the quiz is updated.', 'turgor-exam-engine')
+        );
+
+        // Only Exam Mode (Pro) times a section. Without Pro the column is
+        // left out and each section's limit is posted back hidden, so saving
+        // the quiz never clears a limit Pro will read once installed.
+        $timed = ProUpsell::proActive();
+
+        echo '<input type="hidden" name="turgee_quiz_sections_posted" value="1">';
+        echo '<table class="tg-quiz-sections__table"><thead><tr><th>'
+            . esc_html__('Title', 'turgor-exam-engine') . '</th>'
+            . ($timed ? '<th>' . esc_html__('Section time limit (minutes)', 'turgor-exam-engine') . '</th>' : '')
+            . '<th>' . esc_html__('Remove', 'turgor-exam-engine') . '</th></tr></thead><tbody>';
+
+        $rows   = $sections;
+        $rows[] = ['id' => 0, 'title' => '', 'position' => 0, 'time_limit' => null];
+
+        foreach ($rows as $index => $section) {
+            printf(
+                '<tr><td><input type="hidden" name="turgee_quiz_sections[%1$d][id]" value="%2$d">'
+                . '<input type="text" class="regular-text" name="turgee_quiz_sections[%1$d][title]" value="%3$s" placeholder="%4$s">'
+                . ($timed
+                    ? '</td><td><input type="number" class="small-text" min="0" step="any" name="turgee_quiz_sections[%1$d][time_limit_minutes]" value="%5$s"></td>'
+                    : '<input type="hidden" name="turgee_quiz_sections[%1$d][time_limit_minutes]" value="%5$s"></td>')
+                . '<td>%6$s</td></tr>',
+                (int) $index,
+                (int) $section['id'],
+                esc_attr($section['title']),
+                $section['id'] > 0 ? '' : esc_attr__('Add a section…', 'turgor-exam-engine'),
+                esc_attr(QuizSettings::secondsToMinutes($section['time_limit'] === null ? null : (string) $section['time_limit'])),
+                $section['id'] > 0
+                    ? sprintf(
+                        '<label><input type="checkbox" name="turgee_quiz_sections[%d][remove]" value="1"><span class="screen-reader-text">%s</span></label>',
+                        (int) $index,
+                        esc_html__('Remove this section (its questions stay on the paper)', 'turgor-exam-engine')
+                    )
+                    : ''
+            );
+        }
+
+        echo '</tbody></table>';
+
+        printf(
+            '<p class="description">%s</p></fieldset>',
+            $timed
+                ? esc_html__('Section time limits are used by Exam Mode in Turgor Exam Engine Pro. The standard quiz player uses the quiz\'s own time limit for the whole paper. Removing a section keeps its questions, in the first section left.', 'turgor-exam-engine')
+                : esc_html__('Removing a section keeps its questions, in the first section left.', 'turgor-exam-engine')
         );
     }
 
@@ -400,10 +507,17 @@ final class QuizBuilder
      * remove them from the form - which is exactly why present() has to be the
      * thing that decides whether anybody used it.
      */
-    private static function renderComposer(): void
+    private static function renderComposer(int $postId): void
     {
+        // A question that failed to save comes back exactly as it was typed,
+        // with the form open - the notice says what was wrong, and making
+        // somebody type a whole question again to fix one box is the kind of
+        // thing that gets a composer abandoned.
+        $draft = self::takeDraft($postId);
+
         printf(
-            '<details class="tg-compose"><summary class="tg-compose__open">%s</summary>',
+            '<details class="tg-compose"%s><summary class="tg-compose__open">%s</summary>',
+            $draft === null ? '' : ' open',
             esc_html__('Write a new question', 'turgor-exam-engine')
         );
 
@@ -421,39 +535,7 @@ final class QuizBuilder
             );
         }
 
-        self::field(
-            'text',
-            __('Question', 'turgor-exam-engine'),
-            '<textarea id="tg-q-text" name="' . esc_attr(QuestionDraft::FIELD) . '[text]" rows="4" '
-                . 'class="large-text" placeholder="'
-                . esc_attr__('What is being asked?', 'turgor-exam-engine') . '"></textarea>'
-                . self::mediaButton('tg-q-text'),
-            __('Basic HTML is kept, so superscripts and formulae survive.', 'turgor-exam-engine')
-        );
-
-        self::renderTypeAndPoints();
-        self::renderClassification();
-        self::renderTemplate();
-        self::renderAnswers();
-
-        self::field(
-            'title',
-            __('Title', 'turgor-exam-engine'),
-            '<input type="text" id="tg-q-title" name="' . esc_attr(QuestionDraft::FIELD) . '[title]" '
-                . 'class="regular-text">',
-            __('Only for finding it later. Left blank, the question itself is used.', 'turgor-exam-engine')
-        );
-
-        self::field(
-            'explanation',
-            __('Explanation', 'turgor-exam-engine'),
-            '<textarea id="tg-q-explanation" name="' . esc_attr(QuestionDraft::FIELD)
-                . '[explanation]" rows="2" class="large-text"></textarea>'
-                . self::mediaButton('tg-q-explanation'),
-            __('Shown after the quiz is submitted. Optional.', 'turgor-exam-engine')
-        );
-
-        self::renderSecondLanguage();
+        QuestionForm::render($draft === null ? QuestionForm::blank() : QuestionForm::fromRaw($draft));
 
         printf(
             '<p class="tg-compose__note">%s</p>',
@@ -466,291 +548,40 @@ final class QuizBuilder
         echo '</details>';
     }
 
-    /**
-     * The question in a second language - for example Hindi for SSC, IBPS
-     * and UPSC papers. Exam Mode in Pro shows a "View in" switch when a
-     * question has one; scoring is per question, so nothing else changes.
-     * Folded away, because most questions on most sites have no
-     * translation. Opening it also shows a second box on each answer row.
-     */
-    private static function renderSecondLanguage(): void
+    /** Where a composer draft that failed to save waits for the reload. */
+    private static function draftKey(int $postId): string
     {
-        $field = esc_attr(QuestionDraft::FIELD);
-
-        printf(
-            '<details class="tg-compose__alt"><summary>%s</summary><p class="description">%s</p>',
-            esc_html__('Second language (optional)', 'turgor-exam-engine'),
-            esc_html__('The same question in another language, such as Hindi. Students can switch between the two on the exam screen. Each answer row now has a second box for its translation.', 'turgor-exam-engine')
-        );
-
-        self::field(
-            'text-alt',
-            __('Question, second language', 'turgor-exam-engine'),
-            '<textarea id="tg-q-text-alt" name="' . $field . '[text_alt]" rows="3" class="large-text" lang=""></textarea>',
-            ''
-        );
-
-        self::field(
-            'explanation-alt',
-            __('Explanation, second language', 'turgor-exam-engine'),
-            '<textarea id="tg-q-explanation-alt" name="' . $field . '[explanation_alt]" rows="2" class="large-text"></textarea>',
-            ''
-        );
-
-        echo '</details>';
+        return 'turgee_quiz_draft_' . $postId . '_' . get_current_user_id();
     }
 
     /**
-     * Type and marks, which decide how the thing is scored.
+     * @param array<string, mixed> $raw
      */
-    private static function renderTypeAndPoints(): void
+    private static function keepDraft(int $postId, array $raw): void
     {
-        $field = esc_attr(QuestionDraft::FIELD);
-
-        $options = '';
-
-        foreach (QuestionWriter::CREATABLE as $type) {
-            $options .= sprintf(
-                '<option value="%s">%s</option>',
-                esc_attr($type),
-                esc_html(self::typeName($type))
-            );
-        }
-
-        echo '<div class="tg-compose__row">';
-
-        self::field(
-            'type',
-            __('Type', 'turgor-exam-engine'),
-            '<select id="tg-q-type" name="' . $field . '[type]" data-tg-q-type>' . $options . '</select>',
-            // Four types this engine can mark itself - see
-            // QuestionWriter::CREATABLE for why the others are not here.
-            __('Only types this engine can mark by itself.', 'turgor-exam-engine')
-        );
-
-        self::field(
-            'points',
-            __('Marks', 'turgor-exam-engine'),
-            '<input type="number" id="tg-q-points" name="' . $field . '[points]" '
-                . 'value="1" min="0.0001" step="any" class="small-text">',
-            ''
-        );
-
-        self::field(
-            'partial',
-            __('Partial marks', 'turgor-exam-engine'),
-            '<label><input type="checkbox" id="tg-q-partial" name="' . $field . '[partial_marking]" value="1"> '
-                . esc_html__('Partly right earns a share', 'turgor-exam-engine') . '</label>',
-            __('Multiple-answer questions in Exam Mode only (JEE Advanced style): picking some of the correct options and no wrong one earns that share of the marks. Off: only the exact set scores.', 'turgor-exam-engine')
-        );
-
-        self::field(
-            'negative',
-            __('Negative marks', 'turgor-exam-engine'),
-            '<input type="number" id="tg-q-negative" name="' . $field . '[negative_points]" '
-                . 'value="" min="0" step="any" class="small-text" placeholder="' . esc_attr__('quiz default', 'turgor-exam-engine') . '">',
-            // The sign is fixed in QuestionDraft, because a typed "-1" here
-            // would otherwise ADD a mark for a wrong answer.
-            __('Leave blank to use the quiz\'s rate. A number here (0 included) replaces it for this question, subtracted when wrong - while Negative marking is on in the quiz\'s settings.', 'turgor-exam-engine')
-        );
-
-        echo '</div>';
+        set_transient(self::draftKey($postId), $raw, 10 * MINUTE_IN_SECONDS);
     }
 
     /**
-     * How this question is classified - not what it asks or how it is
-     * marked, which is everything above and below this. Both optional:
-     * a blank category or difficulty is "not classified", not a default
-     * value, matching QuestionWriter's own treatment of both.
-     *
-     * CATEGORY IS A NAME AN EDITOR TYPES, NOT AN ID THEY LOOK UP. A <select>
-     * of existing categories would need this screen to know the whole list
-     * up front and would have nowhere to type a new one; a <datalist> gives
-     * the same "reuse what already exists" behaviour as a type-ahead while
-     * still accepting anything not already on the list. See
-     * QuestionCategoryWriter for the get-or-create this feeds.
+     * @return array<string, mixed>|null
      */
-    private static function renderClassification(): void
+    private static function takeDraft(int $postId): ?array
     {
-        $field = esc_attr(QuestionDraft::FIELD);
+        $key   = self::draftKey($postId);
+        $draft = get_transient($key);
 
-        $datalist = '';
-
-        foreach (QuestionCategories::all() as $name) {
-            $datalist .= sprintf('<option value="%s">', esc_attr($name));
+        if (! is_array($draft)) {
+            return null;
         }
 
-        $difficultyOptions = '<option value="">' . esc_html__('Not set', 'turgor-exam-engine') . '</option>';
+        delete_transient($key);
 
-        foreach (QuestionWriter::DIFFICULTIES as $difficulty) {
-            $difficultyOptions .= sprintf(
-                '<option value="%s">%s</option>',
-                esc_attr($difficulty),
-                esc_html(self::difficultyName($difficulty))
-            );
-        }
-
-        echo '<div class="tg-compose__row">';
-
-        self::field(
-            'category',
-            __('Category', 'turgor-exam-engine'),
-            '<input type="text" id="tg-q-category" name="' . $field . '[category]" '
-                . 'class="regular-text" list="tg-q-category-list">'
-                . '<datalist id="tg-q-category-list">' . $datalist . '</datalist>',
-            __('Optional. Type an existing one to reuse it, or a new name to create it.', 'turgor-exam-engine')
-        );
-
-        self::field(
-            'difficulty',
-            __('Difficulty', 'turgor-exam-engine'),
-            '<select id="tg-q-difficulty" name="' . $field . '[difficulty]">' . $difficultyOptions . '</select>',
-            ''
-        );
-
-        echo '</div>';
-    }
-
-    private static function difficultyName(string $difficulty): string
-    {
-        switch ($difficulty) {
-            case 'medium':
-                return __('Medium', 'turgor-exam-engine');
-            case 'hard':
-                return __('Hard', 'turgor-exam-engine');
-            default:
-                return __('Easy', 'turgor-exam-engine');
-        }
-    }
-
-    /**
-     * The sentence a fill-in-the-blank question is made of.
-     *
-     * ONE FIELD, NOT A LIST OF GAPS. WpProQuiz stores a cloze question as the
-     * whole sentence with the answers written into it in braces, and the
-     * grader reads it back the same way - so a form offering "gap 1, gap 2"
-     * boxes would have to reassemble that syntax and would then disagree with
-     * LearnDash about the edges of it.
-     *
-     * Hidden until the type is set to fill-in-the-blank. It still posts while
-     * hidden, which is why the writer only looks at it for that type.
-     */
-    private static function renderTemplate(): void
-    {
-        printf(
-            '<div class="tg-compose__cloze" data-tg-cloze hidden>'
-            . '<p class="tg-compose__field"><label for="tg-q-template">%s</label>'
-            . '<textarea id="tg-q-template" name="%s[template]" rows="3" class="large-text" '
-            . 'placeholder="%s"></textarea>'
-            . '<span class="description">%s</span></p></div>',
-            esc_html__('Sentence with gaps', 'turgor-exam-engine'),
-            esc_attr(QuestionDraft::FIELD),
-            esc_attr__('The powerhouse of the cell is the {mitochondrion}.', 'turgor-exam-engine'),
-            esc_html__(
-                'Put each answer in braces. {one|3} is worth 3 marks; {[one][two]} accepts either. Matching ignores case, and every gap must be right.',
-                'turgor-exam-engine'
-            )
-        );
-    }
-
-    /**
-     * The answers, and which of them are right.
-     */
-    private static function renderAnswers(): void
-    {
-        printf(
-            '<fieldset class="tg-compose__answers" data-tg-choice><legend>%s</legend>',
-            esc_html__('Answers', 'turgor-exam-engine')
-        );
-
-        printf(
-            '<p class="description">%s</p>',
-            esc_html__('Tick every answer that is correct. Blank rows are ignored.', 'turgor-exam-engine')
-        );
-
-        echo '<ol class="tg-compose__list" data-tg-answers>';
-
-        // FOUR, because that is what a multiple-choice question on this site
-        // has, and an editor should not have to press "add" before they can
-        // start typing. Blank ones are dropped by QuestionDraft.
-        for ($i = 0; $i < 4; $i++) {
-            echo wp_kses(self::answerRow($i), Kses::allowed());
-        }
-
-        echo '</ol>';
-
-        printf(
-            '<button type="button" class="button" data-tg-add-answer>%s</button>',
-            esc_html__('Add another answer', 'turgor-exam-engine')
-        );
-
-        echo '</fieldset>';
+        return $draft;
     }
 
     public static function answerRow(int $index): string
     {
-        return sprintf(
-            '<li class="tg-compose__answer" data-tg-answer>'
-            . '<label class="tg-compose__correct">'
-            . '<input type="checkbox" name="%1$s[answers][%2$d][correct]" value="1" data-tg-correct>'
-            . '<span class="screen-reader-text">%3$s</span></label>'
-            . '<input type="text" class="large-text" name="%1$s[answers][%2$d][text]" '
-            . 'placeholder="%4$s">'
-            // No target id, unlike mediaButton(): "Add another answer" clones
-            // this row, so quiz-builder.js finds the [text] box in the row
-            // the button sits in instead.
-            . '<button type="button" class="button tg-compose__media" data-tg-insert-media-answer>%6$s</button>'
-            . '<input type="text" class="large-text tg-compose__alt-input" name="%1$s[answers][%2$d][text_alt]" '
-            . 'placeholder="%5$s">'
-            . '</li>',
-            esc_attr(QuestionDraft::FIELD),
-            $index,
-            esc_attr__('This answer is correct', 'turgor-exam-engine'),
-            esc_attr(sprintf(
-                /* translators: %d: which answer, counting from one */
-                __('Answer %d', 'turgor-exam-engine'),
-                $index + 1
-            )),
-            esc_attr__('Second language', 'turgor-exam-engine'),
-            esc_html__('Add image', 'turgor-exam-engine')
-        );
-    }
-
-    /**
-     * One labelled control, so the composer does not repeat this markup eight
-     * times with the label wired to the wrong id twice.
-     */
-    /**
-     * "Add image" for a question/answer/explanation field - the site owner, directly:
-     * the composer had no way to put an image in a question.
-     *
-     * WordPress'S OWN MEDIA LIBRARY, NOT A FILE INPUT OF OUR OWN. Re-building
-     * upload, crop and alt-text handling here would duplicate a flow
-     * WordPress already gets right, and get some part of it wrong that
-     * nobody would notice until an editor hit it. quiz-builder.js opens
-     * wp.media() and inserts the chosen image's <img> tag into the
-     * textarea named here - text/explanation/answer bodies already go
-     * through wp_kses_post() on save (see QuestionDraft), which keeps
-     * <img>, so nothing on the write side needed to change.
-     */
-    private static function mediaButton(string $targetId): string
-    {
-        return sprintf(
-            ' <button type="button" class="button tg-compose__media" data-tg-insert-media="%s">%s</button>',
-            esc_attr($targetId),
-            esc_html__('Add image', 'turgor-exam-engine')
-        );
-    }
-
-    private static function field(string $id, string $label, string $control, string $help): void
-    {
-        printf(
-            '<p class="tg-compose__field"><label for="tg-q-%s">%s</label>%s%s</p>',
-            esc_attr($id),
-            esc_html($label),
-            wp_kses($control, Kses::allowed()),
-            $help === '' ? '' : '<span class="description">' . esc_html($help) . '</span>'
-        );
+        return QuestionForm::answerRow($index);
     }
 
     /**
@@ -758,27 +589,20 @@ final class QuizBuilder
      */
     public static function typeName(string $type): string
     {
-        switch ($type) {
-            case 'multiple':
-                return __('Multiple choice - more than one answer can be right', 'turgor-exam-engine');
-            case 'cloze_answer':
-                return __('Fill in the blank - the student types the answer', 'turgor-exam-engine');
-            case 'free_answer':
-                return __('Free answer - the student types a short answer', 'turgor-exam-engine');
-            default:
-                return __('Single choice - exactly one answer is right', 'turgor-exam-engine');
-        }
+        return QuestionForm::typeName($type);
     }
 
     /**
      * @param array{id:int, title:string, type:string, snippet:string} $question
      */
-    private static function row(array $question): string
+    private static function row(array $question, array $sections = [], int $sectionId = 0): string
     {
         return sprintf(
             '<li class="tg-builder__step" data-tg-builder-step data-id="%1$d">'
             . '<span class="tg-builder__handle" aria-hidden="true">&#8942;&#8942;</span>'
             . '<span class="tg-builder__name">%2$s%3$s%4$s</span>'
+            . '%9$s'
+            . '<a class="tg-builder__edit" href="%7$s" target="_blank" rel="noopener">%8$s</a>'
             . '<button type="button" class="button-link tg-builder__remove" data-tg-builder-remove>%5$s</button>'
             . '<input type="hidden" name="%6$s[]" value="%1$d">'
             . '</li>',
@@ -789,8 +613,41 @@ final class QuizBuilder
                 ? ''
                 : '<span class="tg-builder__meta">' . esc_html($question['snippet']) . '</span>',
             esc_html__('Remove', 'turgor-exam-engine'),
-            esc_attr(self::FIELD)
+            esc_attr(self::FIELD),
+            esc_url(QuestionBank::editUrl((int) $question['id'])),
+            esc_html__('Edit', 'turgor-exam-engine'),
+            $sections === [] ? '' : self::sectionSelect($sections, $sectionId, (int) $question['id'])
         );
+    }
+
+    /**
+     * Which section a question is in. With no question id it is the hidden
+     * template quiz-builder.js clones onto a question added by search.
+     *
+     * @param list<array{id:int, title:string}> $sections
+     */
+    private static function sectionSelect(array $sections, int $current, ?int $questionId): string
+    {
+        $options = '';
+
+        foreach ($sections as $section) {
+            $options .= sprintf(
+                '<option value="%d"%s>%s</option>',
+                $section['id'],
+                selected($current, $section['id'], false),
+                esc_html($section['title'])
+            );
+        }
+
+        return $questionId === null
+            ? '<select class="tg-builder__section" data-tg-section-template hidden aria-label="'
+                . esc_attr__('Section', 'turgor-exam-engine') . '">' . $options . '</select>'
+            : sprintf(
+                '<select class="tg-builder__section" name="turgee_quiz_question_section[%d]" aria-label="%s">%s</select>',
+                $questionId,
+                esc_attr__('Section', 'turgor-exam-engine'),
+                $options
+            );
     }
 
     /**
@@ -818,7 +675,7 @@ final class QuizBuilder
         return sprintf(
             '<span class="tg-builder__type%s">%s%s</span>',
             $markable ? '' : ' is-unmarkable',
-            esc_html(QuestionSearch::snippet($type, 40)),
+            esc_html(QuestionSearch::snippet(QuestionForm::shortTypeName($type), 40)),
             esc_html($note)
         );
     }
@@ -869,7 +726,8 @@ final class QuizBuilder
             $type     = (string) $question['type'];
             $markable = $type !== '' && QuestionTypes::isAutoGraded($type);
 
-            $questions[$index]['markable'] = $markable;
+            $questions[$index]['markable']   = $markable;
+            $questions[$index]['type_label'] = QuestionForm::shortTypeName($type);
 
             // A question with no title of its own has the start of its text
             // as one; its snippet would only say the same thing again.
@@ -952,7 +810,7 @@ final class QuizBuilder
             ? (array) map_deep(wp_unslash($_POST['turgee_quiz_settings_use_default']), 'sanitize_key')
             : [];
 
-        self::saveSettings(
+        $problems = self::saveSettings(
             $quizId,
             $settings,
             $usesDefault,
@@ -974,6 +832,15 @@ final class QuizBuilder
             );
         }
 
+        if (isset($_POST['turgee_quiz_sections_posted'])) {
+            $problems = array_merge($problems, self::saveSections(
+                $quizId,
+                isset($_POST['turgee_quiz_sections']) && is_array($_POST['turgee_quiz_sections'])
+                    ? map_deep(wp_unslash($_POST['turgee_quiz_sections']), 'sanitize_text_field')
+                    : []
+            ));
+        }
+
         $ids = array_map('absint', (array) wp_unslash($_POST[self::FIELD]));
 
         // Only the "write a question" field, not the whole of $_POST. It is
@@ -989,8 +856,6 @@ final class QuizBuilder
             $request[QuestionDraft::FIELD] = map_deep(wp_unslash($_POST[QuestionDraft::FIELD]), 'wp_kses_post');
         }
 
-        $problems = [];
-
         // WRITTEN BEFORE THE PAPER IS, so the new question can go on it in the
         // same save. If creating it fails, the reordering the editor also did
         // still lands - losing both because one was wrong would be punishing
@@ -1000,11 +865,22 @@ final class QuizBuilder
                 $ids[] = QuestionWriter::create(QuestionDraft::fromRequest($request));
             } catch (Throwable $e) {
                 $problems[] = $e->getMessage();
+                self::keepDraft($postId, (array) $request[QuestionDraft::FIELD]);
             }
         }
 
         try {
             QuizStructure::setQuestions($quizId, $ids);
+
+            if (isset($_POST['turgee_quiz_question_section']) && is_array($_POST['turgee_quiz_question_section'])) {
+                $assignments = [];
+
+                foreach (array_map('absint', (array) wp_unslash($_POST['turgee_quiz_question_section'])) as $questionId => $sectionId) {
+                    $assignments[absint($questionId)] = absint($sectionId);
+                }
+
+                QuizStructure::assignSections($quizId, $assignments);
+            }
         } catch (Throwable $e) {
             $problems[] = $e->getMessage();
         }
@@ -1021,17 +897,63 @@ final class QuizBuilder
     }
 
     /**
+     * @param array<int|string, mixed> $posted turgee_quiz_sections, in screen order.
+     * @return list<string> What could not be saved.
+     */
+    private static function saveSections(int $quizId, array $posted): array
+    {
+        $rows     = [];
+        $problems = [];
+
+        foreach ($posted as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $limit = null;
+            $raw   = trim((string) ($row['time_limit_minutes'] ?? ''));
+
+            if ($raw !== '') {
+                try {
+                    $clean = QuizSettings::clean('time_limit', QuizSettings::minutesToSeconds($raw));
+                    $limit = $clean === null ? null : (int) $clean;
+                } catch (\InvalidArgumentException $e) {
+                    $problems[] = sprintf(
+                        /* translators: 1: section title, 2: the problem */
+                        __('Section "%1$s": %2$s', 'turgor-exam-engine'),
+                        (string) ($row['title'] ?? ''),
+                        $e->getMessage()
+                    );
+                }
+            }
+
+            $rows[] = [
+                'id'         => absint($row['id'] ?? 0),
+                'title'      => (string) ($row['title'] ?? ''),
+                'time_limit' => $limit,
+                'remove'     => ! empty($row['remove']),
+            ];
+        }
+
+        try {
+            QuizStructure::saveSections($quizId, $rows);
+        } catch (Throwable $e) {
+            $problems[] = $e->getMessage();
+        }
+
+        return $problems;
+    }
+
+    /**
      * The four settings' override flags and own values, from renderSettings()'s
      * fields.
      *
-     * ABSENT MEANS THE SECTION WAS NEVER DRAWN, NOT "CLEAR EVERYTHING"
+     * ABSENT MEANS THE SECTION WAS NEVER POSTED, NOT "CLEAR EVERYTHING"
      *
-     * Same rule save() already applies to the questions FIELD: renderSettings()
-     * does not run for a brand-new quiz (no turgee_quizzes row exists yet to
-     * attach the flags to), so its very first save has no
-     * turgee_quiz_settings key at all - and that must leave every setting
-     * exactly as QuizImporter or the schema default left it, not blank it
-     * out because a section nobody saw was "empty".
+     * Same rule save() already applies to the questions FIELD: a request
+     * with no turgee_quiz_settings key (Quick Edit, a client that only
+     * reorders questions) leaves every setting exactly as it was, rather
+     * than blanking it out because a section nobody sent was "empty".
      *
      * THE FLAG DECIDES; THE VALUE FIELD IS NEVER DISABLED
      *
@@ -1043,6 +965,7 @@ final class QuizBuilder
      *
      * @param array<string, string>|null $values      turgee_quiz_settings, or null when the section was not posted
      * @param array<string, string>      $usesDefault turgee_quiz_settings_use_default (only its keys matter)
+     * @return list<string> What could not be saved, for the notice.
      */
     private static function saveSettings(
         int $quizId,
@@ -1050,10 +973,17 @@ final class QuizBuilder
         array $usesDefault,
         bool $randomizeQuestions,
         bool $randomizeAnswers
-    ): void {
+    ): array {
         if ($values === null) {
-            return;
+            return [];
         }
+
+        // The form posts minutes; anything older posts seconds as time_limit.
+        if (isset($values['time_limit_minutes'])) {
+            $values['time_limit'] = QuizSettings::minutesToSeconds((string) $values['time_limit_minutes']);
+        }
+
+        $problems = [];
 
         foreach (QuizSettings::MANAGED_SETTINGS as $setting) {
             $followsDefault = isset($usesDefault[$setting]);
@@ -1064,17 +994,20 @@ final class QuizBuilder
                 continue;
             }
 
-            $raw = isset($values[$setting]) ? trim((string) $values[$setting]) : '';
+            try {
+                $clean = QuizSettings::clean($setting, isset($values[$setting]) ? (string) $values[$setting] : '');
+            } catch (\InvalidArgumentException $e) {
+                // The old value stays rather than a coerced one replacing it.
+                $problems[] = $e->getMessage();
+                continue;
+            }
 
-            QuizSettings::setOwnValue($quizId, $setting, $raw === '' ? null : $raw);
+            QuizSettings::setOwnValue($quizId, $setting, $clean);
         }
 
-        // Same gate as the loop above ($values !== null) -
-        // an unchecked checkbox sends no key at all, indistinguishable from
-        // "this section never rendered", so the two shuffle flags are only
-        // ever written alongside the four settings they sit next to on the
-        // same form, never on a POST that skipped this fieldset entirely.
         QuizStructure::setRandomization($quizId, $randomizeQuestions, $randomizeAnswers);
+
+        return $problems;
     }
 
     /**

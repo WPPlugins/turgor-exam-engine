@@ -67,7 +67,7 @@ final class LearnDashDependencies
      */
     public static function all(): array
     {
-        return [
+        $rows = [
             [
                 'name'        => 'learndash_can_user_autoenroll_courses',
                 'kind'        => 'function',
@@ -124,7 +124,13 @@ final class LearnDashDependencies
                 'consequence' => self::postTypeConsequence(),
                 'severity'    => PostTypes::status()['ready'] ? 'handled' : 'blocks',
             ],
-            [
+        ];
+
+        // Two files that only ever existed on the site this plugin was first
+        // built for (lb-app-api.php, class-lb-rest.php). Listed only where
+        // they are actually loaded; on any other site there is nothing to say.
+        if (Legacy::has(Legacy::LESSON_DETAIL)) {
+            $rows[] = [
                 'name'        => Legacy::LESSON_DETAIL . '()',
                 'kind'        => 'legacy function (lb-app-api.php, NOT LearnDash)',
                 'present'     => Legacy::has(Legacy::LESSON_DETAIL),
@@ -137,22 +143,24 @@ final class LearnDashDependencies
                     . 'Elementor is not being removed. The function may still exist on the '
                     . 'site; nothing calls it.',
                 'severity'    => 'handled',
-            ],
-            [
+            ];
+        }
+
+        if (Legacy::has(Legacy::DASHBOARD_DATA)) {
+            $rows[] = [
                 'name'        => Legacy::DASHBOARD_DATA . '::get_user_summary()',
                 'kind'        => 'legacy class (class-lb-rest.php, NOT LearnDash)',
                 'present'     => Legacy::has(Legacy::DASHBOARD_DATA),
                 'routes'      => 'dashboard_summary (no longer called)',
                 'consequence' => 'Nothing. This was the last blocking dependency and it is '
                     . 'resolved: DashboardReader builds the whole payload from turgee_attempts, '
-                    . 'turgee_attempt_answers, turgee_quiz_sections and turgee_course_progress_cache. It '
-                    . 'could not be replaced until the attempt data had been checked against '
-                    . 'LearnDash, and it has been - all 132 attempts, paired exactly, with no '
-                    . 'difference that is ours. The class may still exist on the site; nothing '
+                    . 'turgee_attempt_answers, turgee_quiz_sections and turgee_course_progress_cache. The class may still exist on the site; nothing '
                     . 'calls it.',
                 'severity'    => 'handled',
-            ],
-        ];
+            ];
+        }
+
+        return $rows;
     }
 
     /**

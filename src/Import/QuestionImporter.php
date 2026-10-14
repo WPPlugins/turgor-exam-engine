@@ -268,6 +268,14 @@ final class QuestionImporter
 
         $perAnswerPoints = ! empty($source->answer_points_activated);
 
+        // WpProQuiz keeps a rating scale as ONE answer holding the whole
+        // scale - "Disagree { [1] [2] [3] [4] [5] } Agree" - and scores the
+        // n-th point n. Stored here as one row per point, with that score.
+        if ((string) $source->answer_type === 'assessment_answer') {
+            $parsed          = self::assessmentScale($parsed);
+            $perAnswerPoints = true;
+        }
+
         $wpdb->query('START TRANSACTION');
 
         try {
@@ -354,7 +362,7 @@ final class QuestionImporter
 
             foreach ($parsed as $position => $answer) {
                 $pointsSql   = $perAnswerPoints ? '%f' : 'NULL';
-                $answerArgs  = [$questionId, $position, $answer['text'], $answer['correct'] ? 1 : 0];
+                $answerArgs  = [$questionId, $position, $answer['text'], $answer['correct'] ? 1 : 0, $answer['match'] ?? ''];
 
                 if ($perAnswerPoints) {
                     $answerArgs[] = $answer['points'];
@@ -364,8 +372,8 @@ final class QuestionImporter
                 Writer::query(
                     $wpdb->prepare(
                         'INSERT INTO %i
-                            (question_id, position, text, is_correct, points)
-                         VALUES (%d, %d, %s, %d, '
+                            (question_id, position, text, is_correct, match_text, points)
+                         VALUES (%d, %d, %s, %d, NULLIF(%s, \'\'), '
                         . $pointsSql
                         . ')',
                         Tables::questionAnswers(),
@@ -409,7 +417,8 @@ final class QuestionImporter
         // anything for. This list was written out here and again in
         // Verify\LearnDashInventory, and was about to be written a third time
         // in the quiz player. Score\QuestionTypes owns it now.
-        return QuestionTypes::isAutoGraded($type);
+        // An essay is the one markable type with nothing to choose from.
+        return QuestionTypes::isAutoGraded($type) && ! in_array($type, QuestionTypes::NEEDS_NO_OPTIONS, true);
     }
 
     /**
@@ -443,9 +452,52 @@ final class QuestionImporter
     }
 
     /**
+     * WpProQuiz's one-answer rating scale as one row per point.
+     *
+     * "Disagree { [1] [2] [3] } Agree" becomes three points, labelled 1, 2
+     * and 3 and scored 1, 2 and 3, with the words either side of the braces
+     * on the first and last point. A scale with no [..] points is left as it
+     * was - and is then unanswerable, which the Tools page reports.
+     *
+     * @param array<int, array{text:string, correct:bool, points:float, match:string}> $parsed
+     * @return array<int, array{text:string, correct:bool, points:float, match:string}>
+     */
+    public static function assessmentScale(array $parsed): array
+    {
+        if (count($parsed) !== 1 || ! preg_match('/^(.*?)\{(.*)\}(.*)$/s', $parsed[0]['text'], $parts)) {
+            return $parsed;
+        }
+
+        preg_match_all('/\[([^\]]*)\]/', $parts[2], $points);
+
+        if ($points[1] === []) {
+            return $parsed;
+        }
+
+        $scale = [];
+        $last  = count($points[1]) - 1;
+
+        foreach ($points[1] as $index => $label) {
+            $text = trim($label);
+
+            if ($index === 0 && trim($parts[1]) !== '') {
+                $text = trim($parts[1]) . ' (' . $text . ')';
+            }
+
+            if ($index === $last && trim($parts[3]) !== '') {
+                $text = trim($parts[3]) . ' (' . $text . ')';
+            }
+
+            $scale[] = ['text' => $text, 'correct' => true, 'points' => (float) ($index + 1), 'match' => ''];
+        }
+
+        return $scale;
+    }
+
+    /**
      * Reads WpProQuiz's serialized answer array without needing its classes.
      *
-     * @return array<int, array{text:string, correct:bool, points:float}>
+     * @return array<int, array{text:string, correct:bool, points:float, match:string}>
      */
     private static function parseAnswers(string $blob): array
     {
@@ -475,6 +527,9 @@ final class QuestionImporter
                 'text'    => (string) $fields['_answer'],
                 'correct' => ! empty($fields['_correct']),
                 'points'  => isset($fields['_points']) ? (float) $fields['_points'] : 1.0,
+                // A matching question's partner for this item. Empty for
+                // every other type.
+                'match'   => isset($fields['_sortString']) ? (string) $fields['_sortString'] : '',
             ];
         }
 

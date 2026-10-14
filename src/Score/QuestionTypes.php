@@ -44,10 +44,13 @@ use Turgor\LMS\Schema\Tables;
  * it reachable, so the player refuses a quiz containing a type named here as
  * unsupported rather than quietly awarding a zero the student cannot appeal.
  *
- * WpProQuiz's other types - free_answer, sort_answer, matrix_sort_answer,
- * cloze_answer, assessment_answer - are imported and kept. A question in the
- * bank can be repaired; a question never imported is gone. They are simply not
- * something this engine will mark on its own yet.
+ * ALL EIGHT OF WPPROQUIZ'S TYPES ARE NOW MARKED. sort_answer (put items in
+ * order), matrix_sort_answer (match each item to its partner) and
+ * assessment_answer (a scale whose chosen point is the score) are marked
+ * automatically; essay is marked by a teacher on the Results screen, and
+ * until then the attempt says it is waiting for marking (MANUALLY_MARKED).
+ * The type column on an imported question can still hold something that is
+ * not a type at all - isRealType() - and that is still refused.
  */
 final class QuestionTypes
 {
@@ -70,7 +73,41 @@ final class QuestionTypes
      * cloze question with no answer row has no template, which is exactly as
      * unanswerable as a choice question with no choices.
      */
-    public const AUTO_GRADED = ['single', 'multiple', 'cloze_answer', 'free_answer'];
+    public const AUTO_GRADED = [
+        'single',
+        'multiple',
+        'cloze_answer',
+        'free_answer',
+        'sort_answer',
+        'matrix_sort_answer',
+        'assessment_answer',
+        'essay',
+    ];
+
+    /**
+     * Types a person marks. They are on AUTO_GRADED's list because AUTO_GRADED
+     * answers "can a quiz carrying this open and be scored" - and it can: the
+     * rest of the paper is marked on submit, and this question waits on the
+     * Results screen (QuizAttempt::markManually()).
+     */
+    public const MANUALLY_MARKED = ['essay'];
+
+    /**
+     * Types answered by choosing from options, the ones a per-option penalty
+     * can apply to.
+     */
+    public const CHOICE = ['single', 'multiple'];
+
+    /**
+     * Types that need no answer rows to be answerable: a student writes the
+     * essay, and there is nothing to choose from.
+     */
+    public const NEEDS_NO_OPTIONS = ['essay'];
+
+    public static function isManuallyMarked(string $type): bool
+    {
+        return in_array($type, self::MANUALLY_MARKED, true);
+    }
 
     /**
      * Every value WpProQuiz's `answer_type` column is ever supposed to hold.
@@ -198,8 +235,32 @@ final class QuestionTypes
         );
         $freeAnswers = FreeAnswer::forQuestions($freeAnswerIds);
 
+        // A matching question needs a partner for every item, and an
+        // assessment needs a score on every point of its scale. Read once for
+        // the whole paper.
+        $incomplete = self::incompleteStructured(array_map(
+            static fn ($row): int => (int) $row->id,
+            array_filter($rows, static fn ($row): bool => in_array((string) $row->type, ['matrix_sort_answer', 'assessment_answer'], true))
+        ));
+
         foreach ($rows as $row) {
+            if (in_array((string) $row->type, self::NEEDS_NO_OPTIONS, true)) {
+                continue;
+            }
+
             if ((int) $row->answers === 0) {
+                $unanswerable[] = (int) $row->id;
+                continue;
+            }
+
+            // Nothing to put in order with a single item, and nothing to
+            // match or rate with an item missing its other half.
+            if ((string) $row->type === 'sort_answer' && (int) $row->answers < 2) {
+                $unanswerable[] = (int) $row->id;
+                continue;
+            }
+
+            if (in_array((int) $row->id, $incomplete, true)) {
                 $unanswerable[] = (int) $row->id;
                 continue;
             }
@@ -231,6 +292,42 @@ final class QuestionTypes
         }
 
         return $unanswerable;
+    }
+
+    /**
+     * Matching questions with an item that has no partner, and assessments
+     * with a point that has no score - both imported that way from LearnDash
+     * before the importer kept those fields.
+     *
+     * @param int[] $questionIds
+     * @return int[]
+     */
+    private static function incompleteStructured(array $questionIds): array
+    {
+        global $wpdb;
+
+        $questionIds = array_values($questionIds);
+
+        if ($questionIds === []) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($questionIds), '%d'));
+
+        // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $placeholders only holds %d placeholders, one per value passed to prepare()
+        $ids = (array) $wpdb->get_col($wpdb->prepare(
+            "SELECT DISTINCT a.question_id FROM %i a
+               JOIN %i q ON q.id = a.question_id
+              WHERE a.question_id IN ({$placeholders})
+                AND ((q.type = 'matrix_sort_answer' AND (a.match_text IS NULL OR a.match_text = ''))
+                  OR (q.type = 'assessment_answer' AND a.points IS NULL))",
+            Tables::questionAnswers(),
+            Tables::questions(),
+            ...$questionIds
+        ));
+        // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+
+        return array_map('intval', $ids);
     }
 
     /**

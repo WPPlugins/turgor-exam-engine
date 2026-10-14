@@ -7,6 +7,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
+use Turgor\LMS\Import\Writer;
 use Turgor\LMS\Schema\Tables;
 use RuntimeException;
 use Throwable;
@@ -203,6 +204,15 @@ final class QuizStructure
             // of NULLs; a zero would make the second native quiz collide with
             // the first.
             'ld_pro_quiz_id' => null,
+
+            // A quiz written here starts on the site's Quiz Settings, which
+            // is what that screen promises. The columns default to 0 for the
+            // importer's sake - a LearnDash quiz arrives with its own values
+            // and must keep them - so a new quiz has to ask for this.
+            'uses_default_time_limit'         => 1,
+            'uses_default_passing_percent'    => 1,
+            'uses_default_max_attempts'       => 1,
+            'uses_default_questions_per_page' => 1,
         ]);
 
         if ($inserted === false) {
@@ -223,6 +233,228 @@ final class QuizStructure
         $proQuizId = get_post_meta($postId, 'quiz_pro_id', true);
 
         return is_numeric($proQuizId) && (int) $proQuizId > 0;
+    }
+
+    /**
+     * The quiz's sections, in paper order.
+     *
+     * @return list<array{id:int, title:string, position:int, time_limit:?int}>
+     */
+    public static function sections(int $quizId): array
+    {
+        global $wpdb;
+
+        $rows = (array) $wpdb->get_results($wpdb->prepare(
+            'SELECT id, title, position, time_limit FROM %i WHERE quiz_id = %d ORDER BY position ASC, id ASC',
+            Tables::quizSections(),
+            $quizId
+        ));
+
+        return array_map(static fn (object $row): array => [
+            'id'         => (int) $row->id,
+            'title'      => (string) $row->title,
+            'position'   => (int) $row->position,
+            'time_limit' => $row->time_limit === null ? null : (int) $row->time_limit,
+        ], $rows);
+    }
+
+    /**
+     * question ID => section ID, for the questions on the quiz.
+     *
+     * @return array<int, int>
+     */
+    public static function questionSections(int $quizId): array
+    {
+        return self::sectionsFor($quizId);
+    }
+
+    /**
+     * Writes the quiz's sections from the builder: renames, time limits,
+     * order, new ones and removed ones.
+     *
+     * A REMOVED SECTION'S QUESTIONS STAY ON THE PAPER. They move to the
+     * first section left, or to no section when none is - taking a heading
+     * away must never take questions with it.
+     *
+     * @param list<array{id:int, title:string, time_limit:?int, remove:bool}> $rows In the order wanted.
+     * @throws RuntimeException if the write fails; nothing is committed.
+     */
+    public static function saveSections(int $quizId, array $rows): void
+    {
+        global $wpdb;
+
+        $table    = Tables::quizSections();
+        $existing = array_column(self::sections($quizId), 'id');
+
+        $keep   = [];
+        $remove = [];
+        $create = [];
+
+        foreach ($rows as $row) {
+            $id    = (int) $row['id'];
+            $title = trim((string) $row['title']);
+
+            if ($id > 0) {
+                if (! in_array($id, $existing, true)) {
+                    continue; // Not this quiz's section.
+                }
+
+                if (! empty($row['remove'])) {
+                    $remove[] = $id;
+                    continue;
+                }
+
+                $keep[] = ['id' => $id, 'title' => $title, 'time_limit' => $row['time_limit']];
+            } elseif ($title !== '' && empty($row['remove'])) {
+                $create[] = ['title' => $title, 'time_limit' => $row['time_limit']];
+            }
+        }
+
+        $wpdb->query('START TRANSACTION');
+
+        try {
+            // Out of the way first: (quiz_id, position) is UNIQUE, so moving
+            // two sections past each other in place would collide.
+            Writer::query(
+                $wpdb->prepare(
+                    'UPDATE %i SET position = position + 1000000 WHERE quiz_id = %d',
+                    $table,
+                    $quizId
+                ),
+                'moving sections aside'
+            );
+
+            $position = 0;
+
+            foreach ($keep as $section) {
+                $updated = $wpdb->update($table, [
+                    'title'      => $section['title'] === '' ? __('Section', 'turgor-exam-engine') : mb_substr($section['title'], 0, 255),
+                    'time_limit' => $section['time_limit'],
+                    'position'   => $position++,
+                ], ['id' => $section['id']]);
+
+                if ($updated === false) {
+                    throw new RuntimeException('Could not save section ' . $section['id'] . '.');
+                }
+            }
+
+            foreach ($create as $section) {
+                $inserted = $wpdb->insert($table, [
+                    'quiz_id'    => $quizId,
+                    'title'      => mb_substr($section['title'], 0, 255),
+                    'time_limit' => $section['time_limit'],
+                    'position'   => $position++,
+                ]);
+
+                if ($inserted === false) {
+                    throw new RuntimeException('Could not add the section "' . $section['title'] . '".');
+                }
+
+                $keep[] = ['id' => (int) $wpdb->insert_id];
+            }
+
+            if ($remove !== []) {
+                $fallback = $keep === [] ? 0 : (int) $keep[0]['id'];
+
+                foreach ($remove as $id) {
+                    Writer::query(
+                        $wpdb->prepare(
+                            'UPDATE %i SET section_id = %d WHERE quiz_id = %d AND section_id = %d',
+                            Tables::quizQuestions(),
+                            $fallback,
+                            $quizId,
+                            $id
+                        ),
+                        sprintf('moving questions out of section %d', $id)
+                    );
+
+                    if ($wpdb->delete($table, ['id' => $id], ['%d']) === false) {
+                        throw new RuntimeException('Could not remove section ' . $id . '.');
+                    }
+                }
+            }
+
+            // Questions in no section yet join the first one, now that there
+            // is one - the same rule setQuestions() applies to a new question.
+            if ($existing === [] && $keep !== []) {
+                Writer::query(
+                    $wpdb->prepare(
+                        'UPDATE %i SET section_id = %d WHERE quiz_id = %d AND section_id = 0',
+                        Tables::quizQuestions(),
+                        (int) $keep[0]['id'],
+                        $quizId
+                    ),
+                    'placing questions in the first section'
+                );
+            }
+
+            $wpdb->query('COMMIT');
+        } catch (Throwable $e) {
+            $wpdb->query('ROLLBACK');
+
+            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there
+            throw new RuntimeException($e->getMessage(), 0, $e);
+            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+    }
+
+    /**
+     * Puts questions into sections, and the paper into section order.
+     *
+     * A section is a heading over a run of questions, so a paper whose
+     * questions alternate between two sections would show the same heading
+     * again and again. Questions are re-ordered by section, keeping their
+     * order within it.
+     *
+     * @param array<int, int> $assignments question ID => section ID; a section
+     *        that is not this quiz's is ignored.
+     */
+    public static function assignSections(int $quizId, array $assignments): void
+    {
+        global $wpdb;
+
+        $sections = self::sections($quizId);
+
+        if ($sections === []) {
+            return;
+        }
+
+        $order = [];
+
+        foreach ($sections as $section) {
+            $order[$section['id']] = $section['position'];
+        }
+
+        $current = self::sectionsFor($quizId);
+        $ids     = self::questionIds($quizId);
+
+        foreach ($assignments as $questionId => $sectionId) {
+            if (isset($order[(int) $sectionId]) && isset($current[(int) $questionId])) {
+                $current[(int) $questionId] = (int) $sectionId;
+            }
+        }
+
+        $rank = [];
+
+        foreach ($ids as $index => $questionId) {
+            $rank[$questionId] = [$order[$current[$questionId] ?? 0] ?? -1, $index];
+        }
+
+        usort($ids, static fn (int $a, int $b): int => $rank[$a] <=> $rank[$b]);
+
+        foreach ($ids as $position => $questionId) {
+            Writer::query(
+                $wpdb->prepare(
+                    'UPDATE %i SET section_id = %d, position = %d WHERE quiz_id = %d AND question_id = %d',
+                    Tables::quizQuestions(),
+                    $current[$questionId] ?? 0,
+                    $position,
+                    $quizId,
+                    $questionId
+                ),
+                sprintf('placing question %d', $questionId)
+            );
+        }
     }
 
     /**

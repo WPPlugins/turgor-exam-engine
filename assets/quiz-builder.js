@@ -168,7 +168,7 @@
 		if (question.type) {
 			var type = document.createElement('span');
 			type.className = 'tg-builder__type' + (question.markable ? '' : ' is-unmarkable');
-			type.textContent = question.type + (question.warning ? ' ' + question.warning : '');
+			type.textContent = (question.type_label || question.type) + (question.warning ? ' ' + question.warning : '');
 			name.appendChild(type);
 		}
 
@@ -192,6 +192,31 @@
 
 		row.appendChild(handle);
 		row.appendChild(name);
+
+		// The paper has sections: the new question gets the same picker as
+		// the rows PHP drew, cloned from its hidden template.
+		var template = document.querySelector('[data-tg-section-template]');
+
+		if (template) {
+			var section = template.cloneNode(true);
+			section.hidden = false;
+			section.removeAttribute('data-tg-section-template');
+			section.name = 'turgee_quiz_question_section[' + question.id + ']';
+			row.appendChild(section);
+		}
+
+		// The question bank's editor, in a new tab so the paper being built
+		// here is not left with unsaved changes.
+		if (config.editUrl) {
+			var edit = document.createElement('a');
+			edit.className = 'tg-builder__edit';
+			edit.href = config.editUrl.replace('__ID__', encodeURIComponent(question.id));
+			edit.target = '_blank';
+			edit.rel = 'noopener';
+			edit.textContent = config.strings.edit;
+			row.appendChild(edit);
+		}
+
 		row.appendChild(remove);
 		row.appendChild(input);
 
@@ -358,15 +383,38 @@
 	 * rather than from what happens to be filled in.
 	 */
 	function showFieldsForType() {
-		var isCloze = type && type.value === 'cloze_answer';
+		var current = type ? type.value : '';
+		var isCloze = current === 'cloze_answer';
 
 		if (cloze) {
 			cloze.hidden = !isCloze;
 		}
 
 		if (choice) {
-			choice.hidden = isCloze;
+			// An essay has no rows at all: a student writes it, a teacher
+			// marks it.
+			choice.hidden = isCloze || current === 'essay';
+
+			// CSS keys off this: a free-answer row is something typed, so
+			// it has no "Add image" button.
+			choice.setAttribute('data-type', current);
 		}
+
+		// Words and fields that only make sense for one type - "Accepted
+		// answers" and the range syntax for free answer, partial marks for
+		// multiple choice. Hidden rather than removed, so they still post.
+		// Each attribute holds a space-separated list of types.
+		function listed(el, attribute) {
+			return el.getAttribute(attribute).split(/\s+/).indexOf(current) !== -1;
+		}
+
+		Array.prototype.forEach.call(document.querySelectorAll('[data-tg-only-type]'), function (el) {
+			el.hidden = !listed(el, 'data-tg-only-type');
+		});
+
+		Array.prototype.forEach.call(document.querySelectorAll('[data-tg-not-type]'), function (el) {
+			el.hidden = listed(el, 'data-tg-not-type');
+		});
 	}
 
 	/**
@@ -394,7 +442,9 @@
 				input.checked = false;
 				input.value = input.type === 'checkbox' ? '1' : '';
 
-				if (input.type === 'text') {
+				// "Answer 1" is that row's own label; "Its match" and
+				// "Second language" say what the box is for and stay.
+				if (/\[text\]$/.test(input.name)) {
 					input.placeholder = '';
 				}
 			});
@@ -511,6 +561,16 @@
 		}
 
 		default_.addEventListener('change', reflect);
+
+		// Typing a value means "use this one": left ticked, the default would
+		// win on save and the number typed would be thrown away without a word.
+		value.addEventListener('input', function () {
+			if (value.value !== '' && default_.checked) {
+				default_.checked = false;
+				reflect();
+			}
+		});
+
 		reflect();
 	});
 }());
@@ -603,5 +663,21 @@
 		}
 
 		frame.open();
+	});
+}());
+
+/**
+ * A destructive button asks first. The message is the button's own
+ * data-tg-confirm, so the server decides the words.
+ */
+(function () {
+	'use strict';
+
+	document.addEventListener('click', function (event) {
+		var button = event.target.closest ? event.target.closest('[data-tg-confirm]') : null;
+
+		if (button && !window.confirm(button.getAttribute('data-tg-confirm'))) {
+			event.preventDefault();
+		}
 	});
 }());

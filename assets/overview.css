@@ -744,3 +744,11 @@
 .tg-shortcodes code {
 	white-space: nowrap;
 }
+
+/* "Read the full guide" under the getting-started steps. */
+.tg-gs__docs {
+	margin: 1em 0 0;
+	padding-top: 0.9em;
+	border-top: 1px solid var(--tg-line, #e2e4e7);
+	font-size: 13px;
+}

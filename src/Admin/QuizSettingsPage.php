@@ -72,21 +72,44 @@ final class QuizSettingsPage
         }
 
         $notice = '';
+        $errors = [];
 
         if (isset($_POST['turgee_quiz_settings_save'])) {
             if (! isset($_POST['_wpnonce']) || wp_verify_nonce(sanitize_key(wp_unslash($_POST['_wpnonce'])), self::SLUG) === false) {
-                $notice = 'Security check failed. Reload the page and try again.';
+                $errors[] = __('Security check failed. Reload the page and try again.', 'turgor-exam-engine');
             } else {
-                QuizSettings::setDefaults([
-                    'time_limit'         => isset($_POST['turgee_time_limit']) ? sanitize_text_field(wp_unslash($_POST['turgee_time_limit'])) : '',
-                    'passing_percent'    => isset($_POST['turgee_passing_percent']) ? sanitize_text_field(wp_unslash($_POST['turgee_passing_percent'])) : '',
-                    'max_attempts'       => isset($_POST['turgee_max_attempts']) ? sanitize_text_field(wp_unslash($_POST['turgee_max_attempts'])) : '',
-                    'questions_per_page' => isset($_POST['turgee_questions_per_page']) ? sanitize_text_field(wp_unslash($_POST['turgee_questions_per_page'])) : '',
-                ]);
+                $posted = static fn (string $key): string => isset($_POST[$key])
+                    ? sanitize_text_field(wp_unslash($_POST[$key]))
+                    : '';
 
-                $notice = 'Saved. A quiz only uses these when its own "use the site default" '
-                    . 'box is ticked on its edit screen - nothing changes for a quiz that '
-                    . 'still has its own value set.';
+                // Minutes on the form; seconds from anything older.
+                $raw = [
+                    'time_limit'         => isset($_POST['turgee_time_limit_minutes'])
+                        ? QuizSettings::minutesToSeconds($posted('turgee_time_limit_minutes'))
+                        : $posted('turgee_time_limit'),
+                    'passing_percent'    => $posted('turgee_passing_percent'),
+                    'max_attempts'       => $posted('turgee_max_attempts'),
+                    'questions_per_page' => $posted('turgee_questions_per_page'),
+                ];
+
+                $clean = [];
+
+                foreach ($raw as $setting => $value) {
+                    try {
+                        $clean[$setting] = QuizSettings::clean($setting, $value);
+                    } catch (\InvalidArgumentException $e) {
+                        $errors[] = $e->getMessage();
+                    }
+                }
+
+                // All or nothing: half a set of defaults saved under a
+                // "fix this" message would leave the page showing values
+                // that are partly new and partly not.
+                if ($errors === []) {
+                    QuizSettings::setDefaults($clean);
+
+                    $notice = __('Saved. Every quiz that follows the site default for a setting now uses the new value; a quiz with its own value set keeps it.', 'turgor-exam-engine');
+                }
             }
         }
 
@@ -107,6 +130,16 @@ final class QuizSettingsPage
             echo '<div class="notice notice-success"><p>' . esc_html($notice) . '</p></div>';
         }
 
+        if ($errors !== []) {
+            echo '<div class="notice notice-error"><p>' . esc_html__('Nothing was saved:', 'turgor-exam-engine') . '</p><ul>';
+
+            foreach ($errors as $error) {
+                echo '<li>' . esc_html($error) . '</li>';
+            }
+
+            echo '</ul></div>';
+        }
+
         echo '<section class="tg-settings__card">';
         echo wp_kses(
             sprintf(
@@ -116,9 +149,10 @@ final class QuizSettingsPage
             ),
             Kses::allowed()
         );
-        echo '<p class="description">Sitewide defaults for the four quiz settings this engine '
-            . 'actually enforces. A quiz keeps using its own value unless an editor explicitly '
-            . 'ticks "use the site default" for that setting on the quiz\'s own edit screen.</p>';
+        echo '<p class="description">' . esc_html__(
+            'A new quiz follows these. On any quiz\'s own edit screen, untick "Use site default" next to a setting to give that quiz its own value instead.',
+            'turgor-exam-engine'
+        ) . '</p>';
 
         echo '<form method="post">';
         wp_nonce_field(self::SLUG);
@@ -126,11 +160,12 @@ final class QuizSettingsPage
 
         self::field(
             'tg-time-limit',
-            'turgee_time_limit',
+            'turgee_time_limit_minutes',
             'Time limit',
-            (string) ($defaults['time_limit'] ?? ''),
-            'seconds',
-            'Leave blank for untimed by default.'
+            QuizSettings::secondsToMinutes($defaults['time_limit']),
+            'minutes',
+            'Leave blank for untimed by default.',
+            ['min' => '0', 'step' => 'any']
         );
 
         self::field(
@@ -158,8 +193,8 @@ final class QuizSettingsPage
             'Questions per page',
             (string) $defaults['questions_per_page'],
             '',
-            'How many questions the player shows at once, by default.',
-            ['min' => '1']
+            'How many questions the player shows at once, by default. 0 shows them all on one page.',
+            ['min' => '0', 'max' => '255']
         );
 
         echo '</div>'; // .tg-quiz-settings__grid

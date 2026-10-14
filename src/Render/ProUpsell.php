@@ -61,6 +61,17 @@ final class ProUpsell
      * yet" - see the class docblock for the default and why it is a
      * filter.
      */
+    /**
+     * Whether Turgor Exam Engine Pro is installed and loaded, judged by the
+     * constant its main file defines. Used to leave out settings only Pro
+     * reads (partial marks, section time limits) rather than showing the
+     * free plugin's users fields that change nothing for them.
+     */
+    public static function proActive(): bool
+    {
+        return (bool) apply_filters('turgee_lms_pro_active', defined('TURGEE_PRO_VERSION'));
+    }
+
     public static function upgradeUrl(): string
     {
         $url = (string) apply_filters('turgee_lms_upgrade_url', 'https://turgorlabs.com/plugins/turgor-lms/');

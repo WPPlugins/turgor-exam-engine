@@ -16,6 +16,7 @@ use Turgor\LMS\Api\Handlers\LessonDetail;
 use Turgor\LMS\Api\Handlers\Lessons;
 use Turgor\LMS\Api\Handlers\Outline;
 use Turgor\LMS\Api\Handlers\QuizAttempts;
+use Turgor\LMS\Api\Handlers\ResolveLink;
 use Turgor\LMS\Api\Handlers\Quizzes;
 use Turgor\LMS\Access\CourseAccess;
 use Turgor\LMS\Write\QuizAttempt;
@@ -76,6 +77,13 @@ final class Routes
     public const ATTEMPT_ANSWER = 'attempt_answer';
     public const ATTEMPT_SUBMIT = 'attempt_submit';
     public const ATTEMPT_REVIEW = 'attempt_review';
+
+    /**
+     * Maps a course or lesson URL on this site to the IDs the app navigates
+     * by, so a tapped website link opens the app's own screen (Android App
+     * Links).
+     */
+    public const RESOLVE_LINK = 'resolve_link';
 
     public static function boot(): void
     {
@@ -394,6 +402,27 @@ final class Routes
                 // between a student and the key.
                 'permission_callback' => [self::class, 'ownsAttempt'],
                 'args'                => self::attemptArgs(),
+            ],
+
+            self::RESOLVE_LINK => [
+                'route'    => '/resolve-link',
+                'methods'  => 'GET',
+                'callback' => [ResolveLink::class, 'handle'],
+
+                // No login. Only published courses and lessons resolve, so
+                // the answer is what opening the URL in a browser shows - and
+                // the app receives a link before it knows whether anyone is
+                // signed in.
+                'permission_callback' => '__return_true',
+
+                'args' => [
+                    'url' => [
+                        'required'          => true,
+                        'type'              => 'string',
+                        'sanitize_callback' => 'esc_url_raw',
+                        'validate_callback' => static fn ($value): bool => is_string($value) && $value !== '',
+                    ],
+                ],
             ],
         ];
     }

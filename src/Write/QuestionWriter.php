@@ -58,8 +58,17 @@ use Throwable;
  */
 final class QuestionWriter
 {
-    /** Types this class will create. A subset of what it can mark. */
-    public const CREATABLE = ['single', 'multiple', 'cloze_answer', 'free_answer'];
+    /** Types this class will create: all eight QuestionTypes::AUTO_GRADED names. */
+    public const CREATABLE = [
+        'single',
+        'multiple',
+        'cloze_answer',
+        'free_answer',
+        'sort_answer',
+        'matrix_sort_answer',
+        'assessment_answer',
+        'essay',
+    ];
 
     /**
      * How hard a question is, as opposed to what it is worth - `points` and
@@ -105,6 +114,7 @@ final class QuestionWriter
         global $wpdb;
 
         $problems = self::problems($question);
+        $question = self::normalized($question);
 
         if ($problems !== []) {
             // The first one, because the caller shows it to a person and a
@@ -125,28 +135,7 @@ final class QuestionWriter
                 // created here do not collide with each other.
                 'ld_question_id'   => null,
                 'question_post_id' => null,
-                'type'             => $question['type'],
-                'title'            => self::titleFor(
-                    (string) ($question['title'] ?? ''),
-                    (string) $question['text']
-                ),
-                'text'             => (string) $question['text'],
-                'text_alt'         => self::orNull($question['text_alt'] ?? ''),
-                'points'           => (float) $question['points'],
-                'partial_marking'  => empty($question['partial_marking']) ? 0 : 1,
-                // NULL = not set: the quiz's rate applies. See
-                // QuestionPoints::penalty() for why 0 is a real value.
-                'negative_points'  => isset($question['negative_points']) && $question['negative_points'] !== ''
-                    ? abs((float) $question['negative_points'])
-                    : null,
-                'category_id'      => ! empty($question['category_id']) ? (int) $question['category_id'] : null,
-                'difficulty'       => self::orNull($question['difficulty'] ?? ''),
-                'topic'            => self::orNull($question['topic'] ?? ''),
-                'subtopic'         => self::orNull($question['subtopic'] ?? ''),
-                'hint'             => self::orNull($question['hint'] ?? ''),
-                'explanation'      => self::orNull($question['explanation'] ?? ''),
-                'explanation_alt'  => self::orNull($question['explanation_alt'] ?? ''),
-            ]);
+            ] + self::columns($question));
 
             if ($inserted === false) {
                 throw new RuntimeException('Could not save the question.');
@@ -154,25 +143,7 @@ final class QuestionWriter
 
             $questionId = (int) $wpdb->insert_id;
 
-            foreach (array_values($question['answers']) as $position => $answer) {
-                $written = $wpdb->insert(Tables::questionAnswers(), [
-                    'question_id' => $questionId,
-                    'position'    => $position,
-                    'text'        => (string) $answer['text'],
-                    'text_alt'    => self::orNull($answer['text_alt'] ?? ''),
-                    'is_correct'  => empty($answer['is_correct']) ? 0 : 1,
-                    // NULL unless the caller gives one. QuestionPoints reads
-                    // MAX(a.points) and lets an answer's own mark override
-                    // the question's; a literal zero here would say "this
-                    // answer is worth nothing" rather than "this question is
-                    // scored as a whole".
-                    'points'      => isset($answer['points']) && is_numeric($answer['points']) ? (float) $answer['points'] : null,
-                ]);
-
-                if ($written === false) {
-                    throw new RuntimeException('Could not save answer ' . ($position + 1) . '.');
-                }
-            }
+            self::writeAnswers($questionId, $question['answers']);
 
             $wpdb->query('COMMIT');
         } catch (Throwable $e) {
@@ -187,6 +158,234 @@ final class QuestionWriter
         }
 
         return $questionId;
+    }
+
+    /**
+     * Rewrites an existing question and its answers, keeping its id.
+     *
+     * THE ID IS WHAT MATTERS. Quizzes place a question by id, attempts
+     * record answers against it, and a LearnDash-imported question keeps
+     * its ld_question_id and question_post_id - so this updates the row in
+     * place rather than writing a new one, and only the answer rows are
+     * replaced.
+     *
+     * ANSWERS ARE REPLACED BY POSITION. A recorded choice is the position a
+     * student picked, so a past attempt now reads against the edited
+     * options. That is the point of editing a wrong key: QuizAttempt's
+     * regrade() then marks old papers against it.
+     *
+     * Same rules as create() - problems() is the one place they live.
+     *
+     * @param array<string, mixed> $question Same shape as create()'s.
+     * @throws RuntimeException if it is not valid, does not exist, or the write fails.
+     */
+    public static function update(int $questionId, array $question): void
+    {
+        global $wpdb;
+
+        if (! self::exists($questionId)) {
+            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there (esc_html() in admin notices, JSON in REST responses)
+            throw new RuntimeException(__('That question no longer exists.', 'turgor-exam-engine'));
+            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+
+        $problems = self::problems($question);
+        $question = self::normalized($question);
+
+        if ($problems !== []) {
+            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there
+            throw new RuntimeException($problems[0]);
+            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+
+        $wpdb->query('START TRANSACTION');
+
+        try {
+            $updated = $wpdb->update(Tables::questions(), self::columns($question), ['id' => $questionId]);
+
+            if ($updated === false) {
+                throw new RuntimeException('Could not save the question.');
+            }
+
+            $deleted = $wpdb->delete(Tables::questionAnswers(), ['question_id' => $questionId], ['%d']);
+
+            if ($deleted === false) {
+                throw new RuntimeException('Could not replace the answers.');
+            }
+
+            self::writeAnswers($questionId, $question['answers']);
+
+            $wpdb->query('COMMIT');
+        } catch (Throwable $e) {
+            $wpdb->query('ROLLBACK');
+
+            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there
+            throw new RuntimeException($e->getMessage(), 0, $e);
+            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+    }
+
+    /**
+     * Deletes a question no student has answered, taking it off every quiz
+     * it was on.
+     *
+     * REFUSED ONCE ANYBODY HAS ANSWERED IT. Their attempts point at it, and
+     * a review screen or a regrade with the question gone would show those
+     * students a hole where a question was. Taking it off its quizzes keeps
+     * it out of every future paper without that.
+     *
+     * @return int[] The quizzes it was taken off, so the caller can refresh them.
+     * @throws RuntimeException when it cannot be deleted, with the reason.
+     */
+    public static function delete(int $questionId): array
+    {
+        global $wpdb;
+
+        if (! self::exists($questionId)) {
+            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there (esc_html() in admin notices, JSON in REST responses)
+            throw new RuntimeException(__('That question no longer exists.', 'turgor-exam-engine'));
+            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+
+        $answered = (int) $wpdb->get_var($wpdb->prepare(
+            'SELECT COUNT(*) FROM %i WHERE question_id = %d',
+            Tables::attemptAnswers(),
+            $questionId
+        ));
+
+        if ($answered > 0) {
+            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there (esc_html() in admin notices, JSON in REST responses)
+            throw new RuntimeException(sprintf(
+                /* translators: %d: how many recorded answers */
+                _n(
+                    'Students have answered this question (%d answer recorded), so it is kept for their results. Remove it from its quizzes instead.',
+                    'Students have answered this question (%d answers recorded), so it is kept for their results. Remove it from its quizzes instead.',
+                    $answered,
+                    'turgor-exam-engine'
+                ),
+                $answered
+            ));
+            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+
+        $quizzes = self::quizzesUsing($questionId);
+
+        $wpdb->query('START TRANSACTION');
+
+        try {
+            foreach ([Tables::quizQuestions(), Tables::questionAnswers()] as $table) {
+                if ($wpdb->delete($table, ['question_id' => $questionId], ['%d']) === false) {
+                    throw new RuntimeException('Could not delete the question.');
+                }
+            }
+
+            if ($wpdb->delete(Tables::questions(), ['id' => $questionId], ['%d']) === false) {
+                throw new RuntimeException('Could not delete the question.');
+            }
+
+            $wpdb->query('COMMIT');
+        } catch (Throwable $e) {
+            $wpdb->query('ROLLBACK');
+
+            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there
+            throw new RuntimeException($e->getMessage(), 0, $e);
+            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+
+        return $quizzes;
+    }
+
+    /**
+     * The quizzes (turgee_quizzes.id) a question is on.
+     *
+     * @return int[]
+     */
+    public static function quizzesUsing(int $questionId): array
+    {
+        global $wpdb;
+
+        return array_map('intval', (array) $wpdb->get_col($wpdb->prepare(
+            'SELECT DISTINCT quiz_id FROM %i WHERE question_id = %d',
+            Tables::quizQuestions(),
+            $questionId
+        )));
+    }
+
+    private static function exists(int $questionId): bool
+    {
+        global $wpdb;
+
+        return $questionId > 0 && (int) $wpdb->get_var($wpdb->prepare(
+            'SELECT COUNT(*) FROM %i WHERE id = %d',
+            Tables::questions(),
+            $questionId
+        )) === 1;
+    }
+
+    /**
+     * The question row's own columns, shared by create() and update().
+     *
+     * @param array<string, mixed> $question
+     * @return array<string, mixed>
+     */
+    private static function columns(array $question): array
+    {
+        return [
+            'type'             => $question['type'],
+            'title'            => self::titleFor(
+                (string) ($question['title'] ?? ''),
+                (string) $question['text']
+            ),
+            'text'             => (string) $question['text'],
+            'text_alt'         => self::orNull($question['text_alt'] ?? ''),
+            'points'           => (float) $question['points'],
+            'partial_marking'  => empty($question['partial_marking']) ? 0 : 1,
+            // NULL = not set: the quiz's rate applies. See
+            // QuestionPoints::penalty() for why 0 is a real value.
+            'negative_points'  => isset($question['negative_points']) && $question['negative_points'] !== ''
+                ? abs((float) $question['negative_points'])
+                : null,
+            'category_id'      => ! empty($question['category_id']) ? (int) $question['category_id'] : null,
+            'difficulty'       => self::orNull($question['difficulty'] ?? ''),
+            'topic'            => self::orNull($question['topic'] ?? ''),
+            'subtopic'         => self::orNull($question['subtopic'] ?? ''),
+            'hint'             => self::orNull($question['hint'] ?? ''),
+            'explanation'      => self::orNull($question['explanation'] ?? ''),
+            'explanation_alt'  => self::orNull($question['explanation_alt'] ?? ''),
+        ];
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $answers
+     */
+    private static function writeAnswers(int $questionId, array $answers): void
+    {
+        global $wpdb;
+
+        foreach (array_values($answers) as $position => $answer) {
+            $written = $wpdb->insert(Tables::questionAnswers(), [
+                'question_id' => $questionId,
+                'position'    => $position,
+                'text'        => (string) $answer['text'],
+                'text_alt'    => self::orNull($answer['text_alt'] ?? ''),
+                'is_correct'  => empty($answer['is_correct']) ? 0 : 1,
+                // A matching question's partner for this item; NULL for
+                // every other type.
+                'match_text'  => self::orNull($answer['match_text'] ?? ''),
+                // NULL unless the caller gives one. QuestionPoints reads
+                // MAX(a.points) and lets an answer's own mark override
+                // the question's; a literal zero here would say "this
+                // answer is worth nothing" rather than "this question is
+                // scored as a whole".
+                'points'      => isset($answer['points']) && is_numeric($answer['points']) ? (float) $answer['points'] : null,
+            ]);
+
+            if ($written === false) {
+                // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there (esc_html() in admin notices, JSON in REST responses)
+                throw new RuntimeException('Could not save answer ' . ($position + 1) . '.');
+                // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            }
+        }
     }
 
     /**
@@ -240,7 +439,8 @@ final class QuestionWriter
             $problems[] = __('The question needs something to ask.', 'turgor-exam-engine');
         }
 
-        $points = isset($question['points']) ? (float) $question['points'] : 0.0;
+        $question = self::normalized($question);
+        $points   = isset($question['points']) ? (float) $question['points'] : 0.0;
 
         if ($points <= 0.0) {
             $problems[] = __('A question must be worth more than zero marks.', 'turgor-exam-engine');
@@ -256,6 +456,53 @@ final class QuestionWriter
 
         if ($type === 'free_answer') {
             return array_merge($problems, self::freeAnswerProblems($answers));
+        }
+
+        switch ($type) {
+            case 'essay':
+                return $problems;
+
+            case 'sort_answer':
+                return array_merge($problems, self::itemProblems(
+                    $answers,
+                    __('A sorting question needs at least two items to put in order.', 'turgor-exam-engine')
+                ));
+
+            case 'matrix_sort_answer':
+                $problems = array_merge($problems, self::itemProblems(
+                    $answers,
+                    __('A matching question needs at least two pairs.', 'turgor-exam-engine')
+                ));
+
+                foreach ($answers as $index => $answer) {
+                    if (! self::hasContent((string) ($answer['match_text'] ?? ''))) {
+                        $problems[] = sprintf(
+                            /* translators: %d: which pair, counting from one */
+                            __('Pair %d has nothing to match it with.', 'turgor-exam-engine'),
+                            $index + 1
+                        );
+                    }
+                }
+
+                return $problems;
+
+            case 'assessment_answer':
+                $problems = array_merge($problems, self::itemProblems(
+                    $answers,
+                    __('A rating scale needs at least two points.', 'turgor-exam-engine')
+                ));
+
+                foreach ($answers as $index => $answer) {
+                    if (! isset($answer['points']) || ! is_numeric($answer['points']) || (float) $answer['points'] < 0) {
+                        $problems[] = sprintf(
+                            /* translators: %d: which point on the scale, counting from one */
+                            __('Scale point %d needs a score of 0 or more.', 'turgor-exam-engine'),
+                            $index + 1
+                        );
+                    }
+                }
+
+                return $problems;
         }
 
         $correct = 0;
@@ -297,6 +544,74 @@ final class QuestionWriter
         }
 
         return $problems;
+    }
+
+    /**
+     * Items for a sorting, matching or rating question: at least two, none
+     * blank.
+     *
+     * @param list<array<string, mixed>> $answers
+     * @return list<string>
+     */
+    private static function itemProblems(array $answers, string $tooFew): array
+    {
+        $problems = count($answers) < 2 ? [$tooFew] : [];
+
+        foreach ($answers as $index => $answer) {
+            if (! self::hasContent((string) ($answer['text'] ?? ''))) {
+                $problems[] = sprintf(
+                    /* translators: %d: which item, counting from one */
+                    __('Item %d is blank.', 'turgor-exam-engine'),
+                    $index + 1
+                );
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * The question as it will be stored, where the type decides part of it.
+     *
+     * An essay has no answer rows - a teacher reads it. A rating scale is
+     * worth its top score, whatever was typed into Marks, because that is the
+     * most a student can earn from it. Every item of a sorting question is
+     * "correct": its position is the answer.
+     *
+     * @param array<string, mixed> $question
+     * @return array<string, mixed>
+     */
+    public static function normalized(array $question): array
+    {
+        $type    = (string) ($question['type'] ?? '');
+        $answers = isset($question['answers']) && is_array($question['answers'])
+            ? array_values($question['answers'])
+            : [];
+
+        if ($type === 'essay') {
+            $question['answers'] = [];
+        }
+
+        if ($type === 'sort_answer' || $type === 'matrix_sort_answer') {
+            foreach ($answers as $index => $answer) {
+                $answers[$index]['is_correct'] = true;
+            }
+
+            $question['answers'] = $answers;
+        }
+
+        if ($type === 'assessment_answer' && $answers !== []) {
+            $scores = array_map(
+                static fn (array $answer): float => isset($answer['points']) && is_numeric($answer['points'])
+                    ? (float) $answer['points']
+                    : 0.0,
+                $answers
+            );
+
+            $question['points'] = max($scores);
+        }
+
+        return $question;
     }
 
     /**

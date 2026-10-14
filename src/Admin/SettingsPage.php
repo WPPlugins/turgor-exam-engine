@@ -11,7 +11,6 @@ use Turgor\LMS\Access\FreeCourseAccess;
 use Turgor\LMS\Assets;
 use Turgor\LMS\Content\SignIn;
 use Turgor\LMS\Render\Kses;
-use Turgor\LMS\Render\ProUpsell;
 use Turgor\LMS\Write\CompletionRules;
 use Turgor\LMS\Write\Notifications;
 use Throwable;
@@ -58,6 +57,29 @@ final class SettingsPage
     public static function boot(): void
     {
         add_action('admin_enqueue_scripts', [self::class, 'enqueue']);
+        add_filter('plugin_action_links_' . plugin_basename(TURGEE_FILE), [self::class, 'actionLinks']);
+    }
+
+    /**
+     * "Settings" next to Deactivate on the Plugins screen, where most
+     * plugins put a shortcut to their own settings.
+     *
+     * @param array<int|string, string> $links
+     * @return array<int|string, string>
+     */
+    public static function actionLinks(array $links): array
+    {
+        if (! current_user_can('manage_options')) {
+            return $links;
+        }
+
+        return [
+            'settings' => sprintf(
+                '<a href="%s">%s</a>',
+                esc_url(admin_url('admin.php?page=' . self::SLUG)),
+                esc_html__('Settings', 'turgor-exam-engine')
+            ),
+        ] + $links;
     }
 
     public static function enqueue(string $hook): void
@@ -322,25 +344,19 @@ final class SettingsPage
     /**
      * Content protection lives in Turgor Exam Engine Pro. Pro renders its own
      * switch through 'turgee_lms_content_protection_settings_ui'; without Pro
-     * this card only says where the feature comes from.
+     * there is no card at all. A settings card for a switch the free plugin
+     * cannot flip reads as a locked feature, which WordPress.org's guidelines
+     * do not allow - the Pro add-on page is where it is described.
      */
     private static function renderContentProtection(): void
     {
-        echo '<section class="tg-tile tg-settings__card">';
-        echo '<h2>' . esc_html__('Content protection', 'turgor-exam-engine') . '</h2>';
-
-        if (has_action('turgee_lms_content_protection_settings_ui')) {
-            do_action('turgee_lms_content_protection_settings_ui');
-        } else {
-            echo wp_kses(
-                ProUpsell::callout(
-                    __('Content protection', 'turgor-exam-engine'),
-                    __('Turn on copy, right-click and drag protection for lesson and quiz text.', 'turgor-exam-engine')
-                ),
-                Kses::allowed()
-            );
+        if (! has_action('turgee_lms_content_protection_settings_ui')) {
+            return;
         }
 
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Content protection', 'turgor-exam-engine') . '</h2>';
+        do_action('turgee_lms_content_protection_settings_ui');
         echo '</section>';
     }
 
@@ -468,18 +484,16 @@ final class SettingsPage
      */
     private static function renderPlayBilling(): void
     {
-        echo '<section class="tg-tile tg-settings__card">';
-        if (has_action('turgee_lms_play_billing_settings_ui')) {
-            do_action('turgee_lms_play_billing_settings_ui');
-        } else {
-            echo wp_kses(
-                ProUpsell::callout(
-                    __('Google Play Billing', 'turgor-exam-engine'),
-                    __('Sell course access inside your Android app with Google Play payments.', 'turgor-exam-engine')
-                ),
-                Kses::allowed()
-            );
+        // Without Pro, no card: see renderContentProtection().
+        if (! has_action('turgee_lms_play_billing_settings_ui')) {
+            return;
         }
+
+        // Full width: Pro's form (a label column, a key file path, a push
+        // URL) does not fit a half-width grid cell and was cut off at the
+        // card's edge.
+        echo '<section class="tg-tile tg-settings__card tg-settings__card--wide">';
+        do_action('turgee_lms_play_billing_settings_ui');
         echo '</section>';
     }
 

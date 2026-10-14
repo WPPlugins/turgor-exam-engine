@@ -53,12 +53,22 @@ if (! defined('ABSPATH')) {
 final class Grader
 {
     /**
-     * @param array<int, array{question_id:int, answered:bool, correct:bool, penalty?:float|null}> $answers
+     * Two optional keys on an answer, for the types not marked right/wrong:
+     *
+     *   `award`   - what this answer earned, decided elsewhere: the score of
+     *               the point chosen on an assessment scale, or a teacher's
+     *               mark for an essay. Counted as correct when above zero and
+     *               wrong at zero (unless `never_wrong`), and never penalised.
+     *   `pending` - an answered essay nobody has marked yet. It earns
+     *               nothing for now and is counted in `pending`, not as
+     *               right or wrong; its marks stay in max_score.
+     *
+     * @param array<int, array{question_id:int, answered:bool, correct:bool, penalty?:float|null, award?:float|null, pending?:bool}> $answers
      * @param array<int, array{award:float, penalty:float, source:string}>                        $points
      *
      * @return array{
      *   score:float, max_score:float, percent:float|null,
-     *   correct:int, wrong:int, unanswered:int, awarded:array<int, float>
+     *   correct:int, wrong:int, unanswered:int, pending:int, awarded:array<int, float>
      * }
      */
     public static function grade(array $answers, array $points): array
@@ -67,6 +77,7 @@ final class Grader
         $correct    = 0;
         $wrong      = 0;
         $unanswered = 0;
+        $pending    = 0;
         $awarded    = [];
 
         foreach ($answers as $answer) {
@@ -76,6 +87,24 @@ final class Grader
             if (empty($answer['answered'])) {
                 $unanswered++;
                 $awarded[$questionId] = 0.0;
+                continue;
+            }
+
+            if (! empty($answer['pending'])) {
+                $pending++;
+                $awarded[$questionId] = 0.0;
+                continue;
+            }
+
+            if (isset($answer['award'])) {
+                // Never more than the question is worth, never below zero.
+                $earned = max(0.0, min((float) $answer['award'], $resolved['award']));
+
+                // A rating scale has no wrong point: its lowest score is still
+                // an answer, not a mistake.
+                ($earned > 0.0 || ! empty($answer['never_wrong'])) ? $correct++ : $wrong++;
+                $awarded[$questionId] = $earned;
+                $score += $earned;
                 continue;
             }
 
@@ -129,6 +158,7 @@ final class Grader
             'correct'    => $correct,
             'wrong'      => $wrong,
             'unanswered' => $unanswered,
+            'pending'    => $pending,
             'awarded'    => $awarded,
         ];
     }

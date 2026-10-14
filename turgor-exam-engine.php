@@ -3,7 +3,7 @@ declare(strict_types=1);
 /**
  * Plugin Name: Turgor Exam Engine
  * Description: Mock tests and exams with negative marking, timed sections and numeric-range answers, plus the courses around them.
- * Version:     0.3.12
+ * Version:     0.4.0
  * Requires PHP: 8.1
  * Requires at least: 6.7
  * Author:      Turgor Labs
@@ -17,7 +17,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
-define('TURGEE_VERSION', '0.3.12');
+define('TURGEE_VERSION', '0.4.0');
 define('TURGEE_FILE', __FILE__);
 
 $turgeeAutoload = __DIR__ . '/vendor/autoload.php';
@@ -226,6 +226,12 @@ if (is_admin()) {
     // The quiz builder. Same form as the course builder, except the picker
     // searches: 26,937 questions do not fit in a <select>.
     \Turgor\LMS\Admin\QuizBuilder::boot();
+
+    // The question bank (Turgor Exam Engine -> Questions) and Results: every
+    // question, editable after it is written, and every attempt, with
+    // re-marking and retake resets.
+    \Turgor\LMS\Admin\QuestionBank::boot();
+    \Turgor\LMS\Admin\Results::boot();
 
     // "Lesson video" on the lesson and topic editor - turgee_lesson_videos.
     \Turgor\LMS\Admin\LessonVideoBox::boot();

@@ -87,6 +87,57 @@
 	line-height: 1.6;
 }
 
+/* ------------------------------------------------ forms inside a card */
+
+/*
+ * A card that holds a real form (Pro's Google Play Billing settings) takes
+ * the whole row. In a half-width cell, wp-admin's .form-table - a 200px
+ * label column plus 25em inputs - ran past the card's right edge and
+ * .tg-tile's overflow: hidden cut the fields and their help text off
+ * mid-word.
+ */
+.tg-settings__card--wide {
+	grid-column: 1 / -1;
+}
+
+.tg-settings__card--wide .description {
+	max-width: 72ch;
+}
+
+/* Grid items default to min-width: auto, which lets a wide child stretch
+   the cell instead of wrapping. */
+.tg-settings__card {
+	min-width: 0;
+}
+
+.tg-settings__card .form-table {
+	margin: 0 0 0.5rem;
+}
+
+.tg-settings__card .form-table th {
+	width: 13rem;
+	padding-left: 0;
+	color: var(--tg-tile-text);
+}
+
+.tg-settings__card .form-table td {
+	padding-right: 0;
+}
+
+/* Fields fill the cell they are in and never push past it. */
+.tg-settings__card .form-table input.regular-text,
+.tg-settings__card .form-table input.large-text,
+.tg-settings__card .form-table select {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 44rem;
+}
+
+.tg-settings__card .form-table .description {
+	margin: 0.5em 0 0;
+	color: var(--tg-tile-dim);
+}
+
 /* ------------------------------------------------------------ the toggle */
 
 /*

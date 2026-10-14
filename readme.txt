@@ -4,7 +4,7 @@ Tags: exam, mock test, quiz, lms, negative marking
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.3.12
+Stable tag: 0.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,11 +16,12 @@ Turgor Exam Engine runs competitive-exam style tests on your own WordPress site 
 
 **Exam engine**
 
-* Eight question types, including fill-in-the-blank and free-answer questions that accept a numeric range (an answer key of "6300..6400", as GATE and IIT JAM publish).
+* Eight question types: single choice, multiple choice, fill in the blank, free answer (which can accept a numeric range - an answer key of "6300..6400", as GATE and IIT JAM publish), sorting, matching, rating scale and essay. Seven are marked automatically; essays wait on the Results screen for a teacher to mark.
 * Negative marking, with a per-question penalty where a paper needs one.
 * Standalone mock tests: open any quiz to every signed-in student from its own page, no course needed.
-* Timed papers split into sections, with retake limits and question and answer shuffling.
-* A question bank with categories and difficulty levels.
+* Timed papers split into named sections, with retake limits and question and answer shuffling. (A separate timer per section is part of Exam Mode in Turgor Exam Engine Pro.)
+* A question bank with categories, difficulty levels and topics: search it, filter it and edit any question, and every quiz that uses it changes with it.
+* A Results screen listing every attempt, where you mark essays, give a student their retakes back, or re-mark attempts after correcting an answer key.
 * Sitewide defaults for every setting, overridable on any single quiz.
 * A per-question review after submission, and a results chart students can see with `[turgee_quiz_results]`.
 
@@ -38,7 +39,7 @@ A guided import brings your courses, lessons, quizzes and enrolled students acro
 
 **Want to sell what you build?**
 
-Turgor Exam Engine is free and complete on its own. [Turgor Exam Engine Pro](https://turgorlabs.com/) adds WooCommerce and Google Play Billing checkout, bundled Products, class reports, certificates issued automatically on completion, copy protection for lesson and quiz content, and student feedback tools - available separately, never required. Everything included in Turgor Exam Engine works fully without it.
+Turgor Exam Engine is free and complete on its own. [Turgor Exam Engine Pro](https://turgorlabs.com/) adds Exam Mode (the computer-based exam screen, with a timer per section and partial marks for multiple choice), WooCommerce and Google Play Billing checkout, bundled Products (and, when moving from LearnDash, bringing groups, bundles and WooCommerce products across, with checks that paid courses moved over correctly), class reports, certificates issued automatically on completion, copy protection for lesson and quiz content, and student feedback tools - available separately, never required. Everything included in Turgor Exam Engine works fully without it.
 
 = Requirements =
 
@@ -108,6 +109,21 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 3. The LearnDash migration screen.
 
 == Changelog ==
+
+= 0.4.0 =
+* New: four more question types - **sorting** (put items in order), **matching** (pair each item with its match), **rating scale** (each point earns its own score) and **essay** (marked by a teacher). All eight question types can now be written and taken.
+* New: **Questions** screen - the whole question bank in one place. Search it, filter by category, difficulty and type, and edit any question; every quiz that uses it changes with it.
+* New: **Results** screen - every quiz attempt. Mark essays, give a student their retakes back, or re-mark attempts after correcting an answer key.
+* New: **sections** in a quiz, such as Reasoning and Quantitative Aptitude. Students see each section's title over its questions, and shuffling stays within a section.
+* Changed: quiz time limits are entered in minutes.
+* Fixed: a quiz created in WordPress ignored the sitewide Quiz Settings; new quizzes now follow them.
+* Fixed: quiz settings are checked before saving, so a value like "abc" is refused instead of quietly becoming 0.
+* Fixed: typing a quiz setting while "Use site default" was ticked threw the value away.
+* Fixed: a question written in a quiz that failed to save was lost; it now comes back filled in.
+* Fixed: on Settings, the Google Play Billing card (with Turgor Exam Engine Pro) was squeezed into a narrow column and its fields and help text were cut off at the edge. It now takes the full width.
+* New: a **Settings** link next to Deactivate on the Plugins screen.
+* New: the app can open a course or lesson link from your website on its own screen (`turgee/v1/resolve-link`).
+* Moving from LearnDash? Run the question import again to bring matching and rating-scale questions across with their pairs and scores.
 
 = 0.3.12 =
 * New: every answer option in the question composer has an **Add image** button, so options can be pictures - figure series, diagrams, graphs. It works on rows added with "Add another answer" too.
@@ -212,6 +228,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 0.4.0 =
+Adds sorting, matching, rating-scale and essay questions, a Questions screen, a Results screen with essay marking, and quiz sections. Safe to update in place; two database columns are added on update.
 
 = 0.3.12 =
 Answer options can now be images, and fixes duplicate result emails and a way past the attempt limit when a quiz was started or submitted twice at once. Safe to update in place.

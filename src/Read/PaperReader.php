@@ -151,7 +151,15 @@ final class PaperReader
                     // shown. Falls back to the quiz-level penalty when the
                     // answers carry no marks of their own.
                     'penalty'    => $worstPenalty,
-                    'selected'   => $given[$questionId]['selected'] ?? [],
+                    // Slots, not positions, for the two types whose positions
+                    // are the key - the same slots the body below hands out.
+                    'selected'   => self::asSlots(
+                        (string) $row->type,
+                        $given[$questionId]['selected'] ?? [],
+                        $attemptId,
+                        $questionId,
+                        count($skeleton['answers'][$questionId] ?? [])
+                    ),
                     'filled'     => $given[$questionId]['filled'] ?? [],
                     'answered'   => ($given[$questionId]['status'] ?? '') === 'answered',
                 ],
@@ -216,8 +224,32 @@ final class PaperReader
                 : $maxPenalty,
             'max_score'          => round($maxScore, 2),
             'question_count'     => count($questions),
+
+            // The paper's section titles, in order, for the headings the
+            // player draws over each run of questions (`section_id` on each
+            // question says which). Empty for an unsectioned quiz.
+            'sections'           => self::sectionsOf($quizId),
             'questions'          => $questions,
         ];
+    }
+
+    /**
+     * @return list<array{id:int, title:string}>
+     */
+    private static function sectionsOf(int $quizId): array
+    {
+        global $wpdb;
+
+        $rows = (array) $wpdb->get_results($wpdb->prepare(
+            'SELECT id, title FROM %i WHERE quiz_id = %d ORDER BY position ASC, id ASC',
+            Tables::quizSections(),
+            $quizId
+        ));
+
+        return array_map(
+            static fn (object $row): array => ['id' => (int) $row->id, 'title' => (string) $row->title],
+            $rows
+        );
     }
 
     /**
@@ -292,12 +324,33 @@ final class PaperReader
                 // normalized 'free_answer' key below already exposes them.
                 // Filling this too would hand an API consumer two differently
                 // shaped copies of the same accepted text.
-                'answers'     => $type === 'free_answer' ? [] : self::optionsWithKey(
-                    $skeleton['answers'][$questionId] ?? [],
-                    $questionId,
-                    $attemptId,
-                    $randomAnswers
-                ),
+                'answers'     => in_array($type, ['free_answer', 'essay', 'sort_answer', 'matrix_sort_answer'], true)
+                    ? []
+                    : self::optionsWithKey(
+                        $skeleton['answers'][$questionId] ?? [],
+                        $questionId,
+                        $attemptId,
+                        // A rating scale is read in its own order.
+                        $randomAnswers && $type !== 'assessment_answer'
+                    ),
+
+                // The two ordering types: the right answer next to the
+                // student's own, item by item.
+                'sorting'     => $type === 'sort_answer'
+                    ? self::sortReview($skeleton['answers'][$questionId] ?? [], $answer['selected'] ?? [])
+                    : null,
+                'matching'    => $type === 'matrix_sort_answer'
+                    ? self::matchReview($skeleton['answers'][$questionId] ?? [], $answer['selected'] ?? [])
+                    : null,
+
+                // What the student wrote, and whether a teacher has marked
+                // it yet.
+                'essay'       => $type === 'essay'
+                    ? [
+                        'given'  => ($answer['filled'] ?? [])[0] ?? '',
+                        'marked' => (bool) ($answer['evaluated'] ?? false),
+                    ]
+                    : null,
 
                 // The gaps, marked one by one - even though the question as a
                 // whole is right or wrong. A student told only "wrong" on a
@@ -369,30 +422,141 @@ final class PaperReader
      */
     private static function body(int $questionId, string $type, int $attemptId, bool $randomizeAnswers, array $skeleton): array
     {
-        if ($type === 'cloze_answer') {
-            $template = $skeleton['clozeTemplates'][$questionId] ?? null;
-
-            return [
-                'answers'   => [],
-                'cloze'     => $template === null ? null : $template->prompt(),
-                'gaps'      => $template === null ? 0 : $template->gapCount(),
-                'free_text' => false,
-            ];
-        }
-
-        if ($type === 'free_answer') {
-            // Nothing to send: the accepted text IS the answer key, and
-            // there are no options to draw either. A client knows to render
-            // one plain text box from free_text alone.
-            return ['answers' => [], 'cloze' => null, 'gaps' => 0, 'free_text' => true];
-        }
-
-        return [
-            'answers'   => self::options($skeleton['answers'][$questionId] ?? [], $questionId, $attemptId, $randomizeAnswers),
+        // Every body carries every key, so a client can switch on what is set
+        // rather than on which keys exist.
+        $body = [
+            'answers'   => [],
             'cloze'     => null,
             'gaps'      => 0,
             'free_text' => false,
+            'essay'     => false,
+            'scale'     => false,
+            'sortable'  => null,
+            'matrix'    => null,
         ];
+
+        $rows = $skeleton['answers'][$questionId] ?? [];
+
+        switch ($type) {
+            case 'cloze_answer':
+                $template = $skeleton['clozeTemplates'][$questionId] ?? null;
+
+                return array_merge($body, [
+                    'cloze' => $template === null ? null : $template->prompt(),
+                    'gaps'  => $template === null ? 0 : $template->gapCount(),
+                ]);
+
+            case 'free_answer':
+                // Nothing to send: the accepted text IS the answer key, and
+                // there are no options to draw either. A client knows to render
+                // one plain text box from free_text alone.
+                return array_merge($body, ['free_text' => true]);
+
+            case 'essay':
+                // free_text too, so a client that knows nothing of essays
+                // still gives the student somewhere to write.
+                return array_merge($body, ['free_text' => true, 'essay' => true]);
+
+            case 'sort_answer':
+                // The rows are stored IN THE CORRECT ORDER, so their positions
+                // are the answer key. The student gets slots instead - a
+                // per-attempt shuffle - and saveAnswer() turns slots back
+                // into positions. See permutation().
+                return array_merge($body, ['sortable' => self::slotted($rows, $attemptId, $questionId, 'sort', 'text')]);
+
+            case 'matrix_sort_answer':
+                // The items can go in their own order - their order is not
+                // the key. Their partners are slotted, for the same reason a
+                // sorting question's items are.
+                return array_merge($body, ['matrix' => [
+                    'items'   => array_map(
+                        static fn ($row): array => ['position' => (int) $row->position, 'text' => (string) $row->text],
+                        $rows
+                    ),
+                    'matches' => self::slotted($rows, $attemptId, $questionId, 'match', 'match_text'),
+                ]]);
+
+            case 'assessment_answer':
+                // A scale is read in order; shuffling it would make it
+                // meaningless. No key to hide - every point is "right".
+                return array_merge($body, [
+                    'answers' => self::options($rows, $questionId, $attemptId, false),
+                    'scale'   => true,
+                ]);
+        }
+
+        return array_merge($body, [
+            'answers' => self::options($rows, $questionId, $attemptId, $randomizeAnswers),
+        ]);
+    }
+
+    /**
+     * Rows as the student sees them: shuffled, each numbered by its slot.
+     *
+     * @param object[] $rows
+     * @return list<array{position:int, text:string}> position is the SLOT.
+     */
+    private static function slotted(array $rows, int $attemptId, int $questionId, string $salt, string $field): array
+    {
+        $byPosition = [];
+
+        foreach ($rows as $row) {
+            $byPosition[(int) $row->position] = (string) ($row->$field ?? '');
+        }
+
+        $slotted = [];
+
+        foreach (self::permutation($attemptId, $questionId, count($rows), $salt) as $slot => $position) {
+            $slotted[] = ['position' => $slot, 'text' => $byPosition[$position] ?? ''];
+        }
+
+        return $slotted;
+    }
+
+    /**
+     * A recorded answer, back in the slots the student chose it by.
+     *
+     * @param int[] $selected Real positions (-1 for an unmatched item).
+     * @return int[]
+     */
+    private static function asSlots(string $type, array $selected, int $attemptId, int $questionId, int $count): array
+    {
+        if ($type !== 'sort_answer' && $type !== 'matrix_sort_answer') {
+            return $selected;
+        }
+
+        $slotOf = array_flip(self::permutation($attemptId, $questionId, $count, $type === 'sort_answer' ? 'sort' : 'match'));
+
+        return array_map(static fn (int $position): int => $slotOf[$position] ?? -1, $selected);
+    }
+
+    /**
+     * slot => real position, for a sorting question's items ('sort') or a
+     * matching question's partners ('match') on one attempt.
+     *
+     * Deterministic, like every shuffle here, so the paper, the save and the
+     * review all agree without storing anything. Never the identity for two
+     * or more items - an unshuffled sorting question would arrive already
+     * answered.
+     *
+     * @return list<int>
+     */
+    public static function permutation(int $attemptId, int $questionId, int $count, string $salt): array
+    {
+        $positions = range(0, max(0, $count - 1));
+
+        if ($count < 2) {
+            return $count === 1 ? [0] : [];
+        }
+
+        $order = self::shuffled($positions, $attemptId, $salt . ':' . $questionId, static fn (int $p): int => $p);
+
+        if ($order === $positions) {
+            // Rotate by one: still deterministic, never already solved.
+            $order[] = array_shift($order);
+        }
+
+        return $order;
     }
 
     /**
@@ -488,6 +652,56 @@ final class PaperReader
     }
 
     /**
+     * @param object[] $rows
+     * @param int[]    $selected The student's order, as real positions.
+     * @return array{correct:list<string>, given:list<string>, is_correct:bool}
+     */
+    private static function sortReview(array $rows, array $selected): array
+    {
+        $text = [];
+
+        foreach ($rows as $row) {
+            $text[(int) $row->position] = (string) $row->text;
+        }
+
+        return [
+            'correct'    => array_values($text),
+            'given'      => array_values(array_map(static fn (int $p): string => $text[$p] ?? '', $selected)),
+            'is_correct' => $selected !== [] && $selected === array_keys($text),
+        ];
+    }
+
+    /**
+     * @param object[] $rows
+     * @param int[]    $selected Item i => the real position of the partner chosen, -1 for none.
+     * @return list<array{item:string, match:string, given:string, correct:bool}>
+     */
+    private static function matchReview(array $rows, array $selected): array
+    {
+        $partners = [];
+
+        foreach ($rows as $row) {
+            $partners[(int) $row->position] = (string) ($row->match_text ?? '');
+        }
+
+        $review = [];
+
+        foreach ($rows as $index => $row) {
+            $position = (int) $row->position;
+            $chosen   = $selected[$index] ?? -1;
+
+            $review[] = [
+                'item'    => (string) $row->text,
+                'match'   => $partners[$position] ?? '',
+                'given'   => $chosen >= 0 ? ($partners[$chosen] ?? '') : '',
+                'correct' => $chosen === $position,
+            ];
+        }
+
+        return $review;
+    }
+
+    /**
      * Same shuffle as options() - review() calls this instead so the order a
      * student reviews in matches the order they sat in, using the SAME salt
      * ('answers:' . $questionId) so both methods agree on one question's
@@ -531,9 +745,29 @@ final class PaperReader
     {
         $rows = self::quizSkeleton($quizId)['questions'];
 
-        return $randomize
-            ? self::shuffled($rows, $attemptId, 'questions', static fn (object $row): int => (int) $row->id)
-            : $rows;
+        if (! $randomize) {
+            return $rows;
+        }
+
+        // Shuffled WITHIN each section, sections kept in order - a sectioned
+        // paper shuffled as one list would scatter its headings. A quiz with
+        // one section (most of them) shuffles exactly as it always has.
+        $groups = [];
+
+        foreach ($rows as $row) {
+            $groups[(int) $row->section_id][] = $row;
+        }
+
+        $shuffled = [];
+
+        foreach ($groups as $group) {
+            $shuffled = array_merge(
+                $shuffled,
+                self::shuffled($group, $attemptId, 'questions', static fn (object $row): int => (int) $row->id)
+            );
+        }
+
+        return $shuffled;
     }
 
     /**
@@ -662,7 +896,7 @@ final class PaperReader
 
         // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $placeholders only holds %d/%s placeholders, one per value passed to prepare()
         $rows = (array) $wpdb->get_results($wpdb->prepare(
-            'SELECT question_id, position, text, is_correct FROM %i
+            'SELECT question_id, position, text, is_correct, points, match_text FROM %i
               WHERE question_id IN ('
             . $placeholders
             . ')
@@ -732,7 +966,7 @@ final class PaperReader
         global $wpdb;
 
         $rows = (array) $wpdb->get_results($wpdb->prepare(
-            'SELECT question_id, selected, filled, status, is_correct, points_awarded
+            'SELECT question_id, selected, filled, status, is_correct, points_awarded, evaluated
                FROM %i
               WHERE attempt_id = %d',
             Tables::attemptAnswers(),
@@ -756,6 +990,7 @@ final class PaperReader
                 'status'         => (string) $row->status,
                 'is_correct'     => (int) $row->is_correct === 1,
                 'points_awarded' => $row->points_awarded === null ? 0.0 : (float) $row->points_awarded,
+                'evaluated'      => (int) $row->evaluated === 1,
             ];
         }
 

@@ -449,3 +449,42 @@
 	margin: 0 0 1em;
 	color: var(--tg-dim);
 }
+
+/* "See it on your site" after an import: links to the result, then shortcodes. */
+.tg-result {
+	margin: 1.25em 0;
+	padding: 1em 1.25em;
+	border: 1px solid var(--tg-line);
+	border-radius: 6px;
+	background: #fff;
+}
+
+.tg-result h3 {
+	margin-top: 0;
+}
+
+.tg-result__links .button {
+	margin: 0 0.4em 0.4em 0;
+}
+
+.tg-result__codes {
+	margin: 0.5em 0 0;
+	list-style: none;
+}
+
+.tg-result__codes li {
+	margin: 0 0 0.4em;
+}
+
+.tg-result__codes code {
+	user-select: all;
+}
+
+.tg-result__pro {
+	margin: 1.25em 0;
+}
+
+.tg-result__pro ul {
+	margin: 0.5em 0 0.5em 1.25em;
+	list-style: disc;
+}
