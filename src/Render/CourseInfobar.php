@@ -105,10 +105,15 @@ final class CourseInfobar
         // rules give the same answer anyway, because floor(2/2*100) is 100.
         $finished = $steps['completed'] >= $steps['total'];
 
+        // "In progress" once the student has done ANYTHING here, not only once
+        // a lesson is ticked: a course whose first step is a quiz said "Not
+        // started" to somebody who had already sat it.
+        $started = $steps['completed'] > 0 || self::hasAttempt($userId, $courseId) ? 1 : 0;
+
         $html .= sprintf(
             '<div class="tg-course-infobar__status tg-course-infobar__status--%s">%s</div>',
-            esc_attr(self::statusSlug($finished, $steps['completed'])),
-            esc_html(self::statusLabel($finished, $steps['completed']))
+            esc_attr(self::statusSlug($finished, $started)),
+            esc_html(self::statusLabel($finished, $started))
         );
 
         // role="progressbar" with the values on it, not a styled div. The bar
@@ -205,6 +210,25 @@ final class CourseInfobar
             // repeated - and repeating it differently is what went wrong.
             'percent'   => $total > 0 ? min(100, (int) floor($completed / $total * 100)) : 0,
         ];
+    }
+
+    /**
+     * Whether this student has sat (or begun) any quiz in this course.
+     */
+    private static function hasAttempt(int $userId, int $courseId): bool
+    {
+        if ($userId <= 0) {
+            return false;
+        }
+
+        global $wpdb;
+
+        return $wpdb->get_var($wpdb->prepare(
+            'SELECT 1 FROM %i WHERE user_id = %d AND course_id = %d LIMIT 1',
+            Tables::attempts(),
+            $userId,
+            $courseId
+        )) !== null;
     }
 
     private static function statusSlug(bool $finished, int $completed): string

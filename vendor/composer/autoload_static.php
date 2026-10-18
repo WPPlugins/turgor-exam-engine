@@ -7,14 +7,14 @@ namespace Composer\Autoload;
 class ComposerStaticInit190cf15ec68f61c3bef19daf62100a50
 {
     public static $prefixLengthsPsr4 = array (
-        'T' => 
+        'T' =>
         array (
             'Turgor\\LMS\\' => 11,
         ),
     );
 
     public static $prefixDirsPsr4 = array (
-        'Turgor\\LMS\\' => 
+        'Turgor\\LMS\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src',
         ),
@@ -59,8 +59,23 @@ class ComposerStaticInit190cf15ec68f61c3bef19daf62100a50
         'Turgor\\LMS\\Api\\Legacy' => __DIR__ . '/../..' . '/src/Api/Legacy.php',
         'Turgor\\LMS\\Api\\Routes' => __DIR__ . '/../..' . '/src/Api/Routes.php',
         'Turgor\\LMS\\Assets' => __DIR__ . '/../..' . '/src/Assets.php',
+        'Turgor\\LMS\\Auth\\Auth' => __DIR__ . '/../..' . '/src/Auth/Auth.php',
+        'Turgor\\LMS\\Auth\\AuthAssets' => __DIR__ . '/../..' . '/src/Auth/AuthAssets.php',
+        'Turgor\\LMS\\Auth\\AuthFlow' => __DIR__ . '/../..' . '/src/Auth/AuthFlow.php',
+        'Turgor\\LMS\\Auth\\AuthPage' => __DIR__ . '/../..' . '/src/Auth/AuthPage.php',
+        'Turgor\\LMS\\Auth\\AuthRest' => __DIR__ . '/../..' . '/src/Auth/AuthRest.php',
+        'Turgor\\LMS\\Auth\\AuthResult' => __DIR__ . '/../..' . '/src/Auth/AuthResult.php',
+        'Turgor\\LMS\\Auth\\AuthScreens' => __DIR__ . '/../..' . '/src/Auth/AuthScreens.php',
+        'Turgor\\LMS\\Auth\\Login' => __DIR__ . '/../..' . '/src/Auth/Login.php',
+        'Turgor\\LMS\\Auth\\LoginButton' => __DIR__ . '/../..' . '/src/Auth/LoginButton.php',
+        'Turgor\\LMS\\Auth\\LostPassword' => __DIR__ . '/../..' . '/src/Auth/LostPassword.php',
+        'Turgor\\LMS\\Auth\\RateLimiter' => __DIR__ . '/../..' . '/src/Auth/RateLimiter.php',
+        'Turgor\\LMS\\Auth\\Redirect' => __DIR__ . '/../..' . '/src/Auth/Redirect.php',
+        'Turgor\\LMS\\Auth\\ResetPassword' => __DIR__ . '/../..' . '/src/Auth/ResetPassword.php',
+        'Turgor\\LMS\\Auth\\Signup' => __DIR__ . '/../..' . '/src/Auth/Signup.php',
         'Turgor\\LMS\\Cli\\ImportCommand' => __DIR__ . '/../..' . '/src/Cli/ImportCommand.php',
         'Turgor\\LMS\\Cli\\VerifyCommand' => __DIR__ . '/../..' . '/src/Cli/VerifyCommand.php',
+        'Turgor\\LMS\\Content\\Brand' => __DIR__ . '/../..' . '/src/Content/Brand.php',
         'Turgor\\LMS\\Content\\CoursePage' => __DIR__ . '/../..' . '/src/Content/CoursePage.php',
         'Turgor\\LMS\\Content\\ElementorWidgets' => __DIR__ . '/../..' . '/src/Content/ElementorWidgets.php',
         'Turgor\\LMS\\Content\\ImageSizes' => __DIR__ . '/../..' . '/src/Content/ImageSizes.php',
@@ -93,6 +108,7 @@ class ComposerStaticInit190cf15ec68f61c3bef19daf62100a50
         'Turgor\\LMS\\Import\\SectionResolver' => __DIR__ . '/../..' . '/src/Import/SectionResolver.php',
         'Turgor\\LMS\\Import\\SerializedData' => __DIR__ . '/../..' . '/src/Import/SerializedData.php',
         'Turgor\\LMS\\Import\\Writer' => __DIR__ . '/../..' . '/src/Import/Writer.php',
+        'Turgor\\LMS\\Read\\AttemptHistoryReader' => __DIR__ . '/../..' . '/src/Read/AttemptHistoryReader.php',
         'Turgor\\LMS\\Read\\CourseOutline' => __DIR__ . '/../..' . '/src/Read/CourseOutline.php',
         'Turgor\\LMS\\Read\\CourseReader' => __DIR__ . '/../..' . '/src/Read/CourseReader.php',
         'Turgor\\LMS\\Read\\DashboardReader' => __DIR__ . '/../..' . '/src/Read/DashboardReader.php',

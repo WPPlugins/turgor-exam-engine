@@ -184,6 +184,18 @@ final class LessonVideoBox
         ) . '</p>';
         echo '</td></tr>';
 
+        /**
+         * Extra rows for this video's table, drawn by an add-on (Turgor Exam
+         * Engine Pro's captions). Field names must start with $name so the
+         * "Add another video" script renumbers them.
+         *
+         * @param int    $postId   The lesson.
+         * @param int    $position The video's number.
+         * @param string $name     e.g. turgee_videos[0]
+         * @param string $id       e.g. tg-video-0
+         */
+        do_action('turgee_lesson_video_box_rows', $postId, $position, $name, $id);
+
         echo '</tbody></table>';
         echo '</fieldset>';
     }
@@ -244,6 +256,16 @@ final class LessonVideoBox
         }
 
         LessonVideos::save($postId, $videos);
+
+        /**
+         * After the videos are saved, with the submitted rows as typed
+         * (unslashed, NOT sanitised - the add-on must). Nonce and capability
+         * are already checked.
+         *
+         * @param int   $postId
+         * @param array $rows
+         */
+        do_action('turgee_lesson_videos_saved', $postId, $rows);
     }
 
     /**

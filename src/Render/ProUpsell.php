@@ -64,7 +64,7 @@ final class ProUpsell
     /**
      * Whether Turgor Exam Engine Pro is installed and loaded, judged by the
      * constant its main file defines. Used to leave out settings only Pro
-     * reads (partial marks, section time limits) rather than showing the
+     * reads (partial marks) rather than showing the
      * free plugin's users fields that change nothing for them.
      */
     public static function proActive(): bool

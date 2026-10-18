@@ -9,6 +9,7 @@ if (! defined('ABSPATH')) {
 
 use Turgor\LMS\Content\SignIn;
 use Turgor\LMS\Assets;
+use Turgor\LMS\Read\AttemptHistoryReader;
 use Turgor\LMS\Read\DashboardReader;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -69,10 +70,15 @@ final class Profile
 
         return '<div class="tg-profile">'
             . self::stats($summary)
-            . self::heatmap($summary['activity_map'] ?? [])
-            . self::distribution($summary['score_distribution'] ?? [])
+            // The student's own courses come straight after the headline
+            // numbers. They used to sit below the activity grid and the score
+            // chart, so the thing most people open this page to find - where
+            // to carry on - was the last thing on it.
             . self::courses($summary['my_courses'] ?? [])
             . self::performance($summary['series'] ?? [])
+            . self::history($userId)
+            . self::heatmap($summary['activity_map'] ?? [])
+            . self::distribution($summary['score_distribution'] ?? [])
             . '</div>';
     }
 
@@ -176,6 +182,9 @@ final class Profile
 
         $max = max($activityMap);
 
+        $windowTotal = 0;
+        $activeDays  = 0;
+
         $columns = '';
         $cursor  = $gridStart;
 
@@ -186,6 +195,11 @@ final class Profile
                 $key    = $cursor->format('Y-m-d');
                 $count  = $activityMap[$key] ?? 0;
                 $future = $cursor > $today;
+
+                if (! $future && $count > 0) {
+                    $windowTotal += $count;
+                    $activeDays++;
+                }
 
                 $column .= sprintf(
                     '<span class="tg-profile__heat-day" data-level="%s" title="%s"></span>',
@@ -206,7 +220,25 @@ final class Profile
 
         return '<div class="tg-profile__heatmap">'
             . '<h3>' . esc_html__('Activity', 'turgor-exam-engine') . '</h3>'
-            . '<div class="tg-profile__heat-grid">' . $columns . '</div>'
+            // The squares carry their counts only in a hover tooltip, which a
+            // keyboard, a touch screen and a screen reader never see. One
+            // sentence says the same thing for them, and the grid itself is
+            // then a picture of it.
+            . sprintf(
+                '<div class="tg-profile__heat-grid" role="img" aria-label="%s">%s</div>',
+                esc_attr(sprintf(
+                    /* translators: 1: number of activities, 2: number of days with activity */
+                    _n(
+                        'Activity over the last 13 weeks: %1$d activity (active days: %2$d)',
+                        'Activity over the last 13 weeks: %1$d activities (active days: %2$d)',
+                        $windowTotal,
+                        'turgor-exam-engine'
+                    ),
+                    $windowTotal,
+                    $activeDays
+                )),
+                $columns
+            )
             . '<div class="tg-profile__heat-legend">'
             . '<span>' . esc_html__('Less', 'turgor-exam-engine') . '</span>'
             . '<span class="tg-profile__heat-day" data-level="0"></span>'
@@ -302,7 +334,12 @@ final class Profile
                 esc_html((string) ($course['series_name'] ?? '')),
                 esc_html(sprintf(
                     /* translators: 1: quizzes taken, 2: average score */
-                    __('%1$d quizzes taken · %2$s%% average', 'turgor-exam-engine'),
+                    _n(
+                        '%1$d quiz taken · %2$s%% average',
+                        '%1$d quizzes taken · %2$s%% average',
+                        (int) ($course['tests_taken'] ?? 0),
+                        'turgor-exam-engine'
+                    ),
                     (int) ($course['tests_taken'] ?? 0),
                     (string) ($course['average_score'] ?? 0)
                 ))
@@ -330,6 +367,19 @@ final class Profile
             return '';
         }
 
+        /**
+         * Whether a student sees a ranking of their classmates at all.
+         *
+         * On by default. A site whose students are minors, or who did not
+         * agree to be ranked, can return false and the profile simply has no
+         * leaderboard.
+         *
+         * @param bool $show
+         */
+        if (! (bool) apply_filters('turgee_lms_show_leaderboard', true)) {
+            return '';
+        }
+
         $rows = '';
 
         foreach ($top as $index => $entry) {
@@ -339,7 +389,7 @@ final class Profile
                 . '<span class="tg-profile__rank-score">%s%%</span></li>',
                 ! empty($entry['is_you']) ? ' tg-profile__rank-row--you' : '',
                 $index + 1,
-                esc_html((string) ($entry['name'] ?? '')),
+                esc_html(self::rankName($entry)),
                 esc_html((string) ($entry['average'] ?? 0))
             );
         }
@@ -366,6 +416,95 @@ final class Profile
     }
 
     /**
+     * What a leaderboard row calls somebody.
+     *
+     * THE VIEWER IS "You"; EVERYONE ELSE IS FIRST NAME AND INITIAL ("Sam S.").
+     * The ranking used to print every classmate's full display name, which on
+     * a site where that is a real name tells a student who else is enrolled
+     * and exactly how well they are doing. A rank and a first name are enough
+     * to make the list motivating; the surname is not owed to anybody who
+     * happens to share a course.
+     *
+     * One-word names (often a username) are cut to their first letter and a
+     * mask, because a username identifies somebody as surely as a surname
+     * does.
+     *
+     * @param array<string, mixed> $entry
+     */
+    private static function rankName(array $entry): string
+    {
+        if (! empty($entry['is_you'])) {
+            $shown = __('You', 'turgor-exam-engine');
+        } else {
+            $parts = preg_split('/\s+/u', trim((string) ($entry['name'] ?? '')), -1, PREG_SPLIT_NO_EMPTY);
+            $parts = is_array($parts) ? $parts : [];
+
+            if ($parts === []) {
+                $shown = __('Student', 'turgor-exam-engine');
+            } elseif (count($parts) === 1) {
+                $shown = mb_substr($parts[0], 0, 1) . '•••';
+            } else {
+                $shown = $parts[0] . ' ' . mb_strtoupper(mb_substr($parts[count($parts) - 1], 0, 1)) . '.';
+            }
+        }
+
+        /**
+         * Filters the name shown for one row of the leaderboard.
+         *
+         * @param string               $shown The abbreviated name.
+         * @param array<string, mixed> $entry The row, including the full `name`.
+         */
+        return (string) apply_filters('turgee_lms_leaderboard_name', $shown, $entry);
+    }
+
+    /**
+     * The student's own most recent finished quizzes.
+     */
+    private static function history(int $userId): string
+    {
+        $attempts = AttemptHistoryReader::recent($userId);
+
+        if ($attempts === []) {
+            return '';
+        }
+
+        $rows = '';
+
+        foreach ($attempts as $attempt) {
+            $verdict = '';
+
+            if ($attempt['passed'] !== null) {
+                $verdict = sprintf(
+                    '<span class="tg-profile__attempt-verdict tg-profile__attempt-verdict--%s">%s</span>',
+                    $attempt['passed'] ? 'pass' : 'fail',
+                    esc_html($attempt['passed'] ? __('Passed', 'turgor-exam-engine') : __('Not passed', 'turgor-exam-engine'))
+                );
+            }
+
+            $rows .= sprintf(
+                '<li class="tg-profile__attempt">'
+                . '<a class="tg-profile__attempt-title" href="%s">%s</a>'
+                . '<span class="tg-profile__attempt-score">%s</span>%s'
+                . '<span class="tg-profile__attempt-date">%s</span></li>',
+                esc_url($attempt['url']),
+                esc_html($attempt['title']),
+                esc_html(sprintf(
+                    /* translators: 1: score, 2: maximum score, 3: percentage */
+                    __('%1$s / %2$s (%3$s%%)', 'turgor-exam-engine'),
+                    rtrim(rtrim(number_format_i18n($attempt['score'], 2), '0'), '.,'),
+                    rtrim(rtrim(number_format_i18n($attempt['max'], 2), '0'), '.,'),
+                    rtrim(rtrim(number_format_i18n($attempt['percent'], 1), '0'), '.,')
+                )),
+                $verdict,
+                esc_html($attempt['date'])
+            );
+        }
+
+        return '<div class="tg-profile__history"><h3>' . esc_html__('Recent quizzes', 'turgor-exam-engine') . '</h3>'
+            . '<ul class="tg-profile__attempts">' . $rows . '</ul></div>';
+    }
+
+    /**
      * @param array<int, array<string, mixed>> $courses
      */
     private static function courses(array $courses): string
@@ -376,7 +515,8 @@ final class Profile
                 . '</p>';
         }
 
-        $html = '<ul class="tg-profile__courses">';
+        $html = '<div class="tg-profile__my-courses"><h3>' . esc_html__('My courses', 'turgor-exam-engine') . '</h3>'
+            . '<ul class="tg-profile__courses">';
 
         foreach ($courses as $course) {
             $percent = (int) ($course['percentage'] ?? 0);
@@ -415,7 +555,7 @@ final class Profile
             $html .= '</li>';
         }
 
-        return $html . '</ul>';
+        return $html . '</ul></div>';
     }
 
     /**

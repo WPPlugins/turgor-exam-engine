@@ -7,8 +7,11 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
-use WP_Error;
 use WP_User;
+use Turgor\LMS\Auth\AuthFlow;
+use Turgor\LMS\Auth\AuthPage;
+use Turgor\LMS\Auth\AuthScreens;
+use Turgor\LMS\Auth\ResetPassword;
 
 /**
  * A login form with password reset that never sends a visitor to
@@ -31,23 +34,27 @@ use WP_User;
  * one. This changes where the UI lives, not how a key is made, checked or
  * spent.
  *
- * NOT BUILT HERE: reCAPTCHA (needs a site's own Google keys, which nobody
- * has supplied - adding a captcha with no key configured would either do
- * nothing or break the form) and front-end REGISTRATION (open account
- * creation is a materially different, larger surface than login, and
- * nobody asked for it). Uncanny's own module bundles both; this answers
- * the piece that was actually the gap - a login page that could not
- * recover a forgotten password without leaving the site's own design for
- * wp-login.php.
+ * SIGNUP AND THE POPUP live in Auth\ - this class keeps the page, the
+ * lost-password and reset screens (with their nonces) and the reset-email
+ * link rewrite, and hands the login and signup forms to Auth\AuthScreens.
+ * reCAPTCHA is not built here: it needs a site's own keys. Turgor Exam
+ * Engine Pro's Login add-on provides captcha and the other advanced options.
  */
 final class FrontEndLogin
 {
     public const LOST_PASSWORD_ACTION = 'turgee_lost_password';
     public const RESET_PASSWORD_ACTION = 'turgee_reset_password';
 
+    private const PAGE_CACHE = 'turgee_login_page_id';
+
     public static function boot(): void
     {
         add_filter('retrieve_password_message', [self::class, 'rewriteResetLink'], 10, 4);
+
+        // The login page is cached; any change to a post may add or remove it.
+        foreach (['save_post', 'deleted_post', 'trashed_post', 'untrash_post'] as $hook) {
+            add_action($hook, [self::class, 'clearPageCache']);
+        }
     }
 
     public static function html(): string
@@ -78,25 +85,25 @@ final class FrontEndLogin
             return self::lostPasswordScreen();
         }
 
-        return self::loginScreen();
+        $last = AuthPage::last();
+        $view = $action === 'signup' ? 'signup' : 'login';
+
+        // A failed submit re-shows the form it came from. A successful one
+        // that did not redirect (an account held for email verification) shows
+        // its message above the login form.
+        if ($last !== null) {
+            $view = $last->ok ? 'login' : (AuthPage::lastView() === 'signup' ? 'signup' : 'login');
+        }
+
+        return AuthScreens::render($view, self::returnUrl(), $last, (string) get_permalink());
     }
 
-    private static function loginScreen(): string
+    private static function returnUrl(): string
     {
-        $form = wp_login_form(['echo' => false, 'redirect' => (string) get_permalink()]);
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read-only address to come back to; validated again on submit
+        $requested = isset($_GET['redirect_to']) ? esc_url_raw(wp_unslash((string) $_GET['redirect_to'])) : '';
 
-        return '<div class="tg-login">' . $form
-            . '<p class="tg-login__lost"><a href="' . esc_url(self::actionUrl('lost_password')) . '">'
-            . esc_html__('Forgot your password?', 'turgor-exam-engine') . '</a></p>'
-            . '</div>';
-    }
-
-    /**
-     * @param array<string, string> $extra
-     */
-    private static function actionUrl(string $action, array $extra = []): string
-    {
-        return (string) add_query_arg(array_merge(['turgee_action' => $action], $extra), (string) get_permalink());
+        return $requested !== '' ? $requested : (string) get_permalink();
     }
 
     private static function lostPasswordScreen(): string
@@ -116,6 +123,7 @@ final class FrontEndLogin
             . '<input type="hidden" name="turgee_login_action" value="lost_password">'
             . '<p><label>' . esc_html__('Username or email address', 'turgor-exam-engine') . '<br>'
             . '<input type="text" name="user_login" required></label></p>'
+            . AuthScreens::capture('turgee_auth_form_fields', 'forgot', 'tg-auth__extra')
             . '<p><button type="submit" class="button">'
             . esc_html__('Send reset link', 'turgor-exam-engine') . '</button></p>'
             . '</form>'
@@ -134,17 +142,11 @@ final class FrontEndLogin
 
         $userLogin = isset($_POST['user_login']) ? sanitize_text_field(wp_unslash($_POST['user_login'])) : '';
 
-        if ($userLogin === '') {
-            return self::notice('error', __('Enter a username or email address.', 'turgor-exam-engine'));
-        }
+        // Through the same entry point as the popup, so a captcha or other
+        // turgee_auth_precheck gate cannot be skipped by posting this form.
+        $result = AuthFlow::submit('forgot', array_merge(wp_unslash($_POST), ['user_login' => $userLogin])); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce was verified above
 
-        $result = retrieve_password($userLogin);
-
-        if (is_wp_error($result)) {
-            return self::notice('error', implode(' ', $result->get_error_messages()));
-        }
-
-        return self::notice('success', __('Check your email for a link to reset your password.', 'turgor-exam-engine'));
+        return self::notice($result->ok ? 'success' : 'error', $result->message);
     }
 
     private static function resetPasswordScreen(): string
@@ -166,7 +168,7 @@ final class FrontEndLogin
         // The nonce field marks this form as submitted; handleResetSubmit()
         // verifies it before reading the passwords.
         if (isset($_POST[self::RESET_PASSWORD_ACTION])) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- only checks the form was submitted; the handler verifies the nonce before reading any field
-            $result = self::handleResetSubmit($user, $key, $login);
+            $result = self::handleResetSubmit($key, $login);
 
             if ($result !== null) {
                 return $result;
@@ -200,7 +202,7 @@ final class FrontEndLogin
      * through to re-rendering the plain form (never reached today, kept
      * so a future early-return here cannot silently print nothing).
      */
-    private static function handleResetSubmit(WP_User $user, string $key, string $login): ?string
+    private static function handleResetSubmit(string $key, string $login): ?string
     {
         if (! isset($_POST[self::RESET_PASSWORD_ACTION])
             || wp_verify_nonce(sanitize_key(wp_unslash($_POST[self::RESET_PASSWORD_ACTION])), self::RESET_PASSWORD_ACTION) === false
@@ -221,17 +223,13 @@ final class FrontEndLogin
         // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
         $pass2 = isset($_POST['pass2']) ? (string) wp_unslash($_POST['pass2']) : '';
 
-        if ($pass1 === '' || $pass1 !== $pass2) {
-            return self::resetPasswordForm(
-                $key,
-                $login,
-                self::notice('error', __('Those passwords do not match. Try again.', 'turgor-exam-engine'))
-            );
+        $result = ResetPassword::apply($key, $login, $pass1, $pass2);
+
+        if (! $result->ok) {
+            return self::resetPasswordForm($key, $login, self::notice('error', $result->message));
         }
 
-        reset_password($user, $pass1);
-
-        return self::notice('success', __('Your password has been reset.', 'turgor-exam-engine'))
+        return self::notice('success', $result->message)
             . '<p><a href="' . esc_url((string) get_permalink()) . '">'
             . esc_html__('Sign in now', 'turgor-exam-engine') . '</a></p>';
     }
@@ -283,20 +281,84 @@ final class FrontEndLogin
         return $rewritten ?? $message;
     }
 
-    private static function loginPageUrl(): ?string
+    /**
+     * The page that carries `[turgee_login]`, or null when there is none.
+     *
+     * ONLY A REAL PAGE OR POST. The first version matched any published
+     * post whose content contained "[turgee_login", which also caught
+     * `[turgee_login_button]` and block, template-part and Elementor
+     * library posts: a header part holding the button, with a lower ID, then
+     * counted as THE login page and every Sign in link, REST base link and
+     * reset email pointed at a page with no reset screen. So the SQL only
+     * narrows to published pages/posts whose content has the tag followed by
+     * `]` or a space, and has_shortcode() makes the final call.
+     *
+     * CACHED in a transient (the post ID, 0 for "none") because this runs for
+     * every Sign in link on a page; clearPageCache() drops it whenever a post
+     * is saved, trashed, restored or deleted.
+     */
+    public static function loginPageUrl(): ?string
+    {
+        $cached = get_transient(self::PAGE_CACHE);
+
+        if ($cached === false) {
+            $cached = self::findLoginPageId();
+
+            // has_shortcode() is false until the shortcode is registered
+            // (init), so an early "none" would be wrong and stick for a day.
+            if ($cached === 0 && ! shortcode_exists('turgee_login')) {
+                return null;
+            }
+
+            set_transient(self::PAGE_CACHE, $cached, DAY_IN_SECONDS);
+        }
+
+        $postId = (int) $cached;
+
+        if ($postId === 0) {
+            return null;
+        }
+
+        $url = get_permalink($postId);
+
+        return is_string($url) ? $url : null;
+    }
+
+    public static function clearPageCache(): void
+    {
+        delete_transient(self::PAGE_CACHE);
+    }
+
+    private static function findLoginPageId(): int
     {
         global $wpdb;
 
-        $postId = $wpdb->get_var($wpdb->prepare(
+        // The second name is the one Turgor LMS used; see Shortcodes::registerLegacyNames().
+        $tags     = ['turgee_login', 'tg_login'];
+        $patterns = [];
+
+        foreach ($tags as $tag) {
+            $patterns[] = '%' . $wpdb->esc_like('[' . $tag . ']') . '%';
+            $patterns[] = '%' . $wpdb->esc_like('[' . $tag . ' ') . '%';
+        }
+
+        $ids = $wpdb->get_col($wpdb->prepare(
             "SELECT ID FROM %i
-              WHERE post_status = 'publish' AND (post_content LIKE %s OR post_content LIKE %s)
-              ORDER BY ID ASC LIMIT 1",
+              WHERE post_status = 'publish' AND post_type IN ('page', 'post')
+                AND (post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s)
+              ORDER BY ID ASC LIMIT 50",
             $wpdb->posts,
-            '%' . $wpdb->esc_like('[turgee_login') . '%',
-            // The name Turgor LMS used; see Shortcodes::registerLegacyNames().
-            '%' . $wpdb->esc_like('[tg_login') . '%'
+            ...$patterns
         ));
 
-        return $postId !== null ? (string) get_permalink((int) $postId) : null;
+        foreach ((array) $ids as $id) {
+            $post = get_post((int) $id);
+
+            if ($post instanceof \WP_Post && (has_shortcode($post->post_content, 'turgee_login') || has_shortcode($post->post_content, 'tg_login'))) {
+                return (int) $post->ID;
+            }
+        }
+
+        return 0;
     }
 }

@@ -9,6 +9,8 @@ if (! defined('ABSPATH')) {
 
 use Turgor\LMS\Access\FreeCourseAccess;
 use Turgor\LMS\Assets;
+use Turgor\LMS\Auth\Signup;
+use Turgor\LMS\Content\Brand;
 use Turgor\LMS\Content\SignIn;
 use Turgor\LMS\Render\Kses;
 use Turgor\LMS\Write\CompletionRules;
@@ -129,10 +131,13 @@ final class SettingsPage
         // one-switch cards.
         echo '<div class="tg-settings__cards">';
 
+        self::renderBrand();
         self::renderContentProtection();
         self::renderCourseCompletion();
         self::renderFreeCourses();
+        self::renderSignup();
         self::renderSignInLink();
+        self::renderLoginButton();
         self::renderNotifications();
         self::renderEnrollmentNotification();
         self::renderPlayBilling();
@@ -161,7 +166,7 @@ final class SettingsPage
         $action = sanitize_key(wp_unslash($_POST['turgee_action']));
 
         $known = [
-            'content-protection', 'quiz-gate', 'free-auto-enroll', 'sign-in-link', 'play-settings', 'play-link',
+            'brand-color', 'content-protection', 'quiz-gate', 'free-auto-enroll', 'allow-signup', 'sign-in-link', 'play-settings', 'play-link',
             'notify-quiz-passed', 'notify-quiz-failed',
             'notify-template-quiz-passed', 'notify-template-quiz-failed',
             'notify-enrollment', 'notify-template-enrollment',
@@ -187,8 +192,10 @@ final class SettingsPage
                     null,
                     $enabled
                 )),
+                'brand-color'         => self::saveBrand($text('turgee_brand_color'), isset($_POST['turgee_brand_reset'])),
                 'quiz-gate'           => self::toggleQuizGate($enabled),
                 'free-auto-enroll'    => self::toggleFreeAutoEnroll($enabled),
+                'allow-signup'        => self::toggleSignup($enabled),
                 'sign-in-link'        => self::saveSignInLink($text('turgee_sign_in_url'), $text('turgee_sign_in_class')),
                 // Play Billing moved to Turgor Exam Engine Pro - see the matching
                 // 'turgee_lms_play_billing_settings_ui' hook in renderPlayBilling().
@@ -220,11 +227,105 @@ final class SettingsPage
         return '<div class="notice notice-success"><p>' . esc_html($output) . '</p></div>';
     }
 
+    private static function saveBrand(string $color, bool $reset): string
+    {
+        if ($reset || Brand::normalise($color) === null) {
+            Brand::save('');
+
+            return $reset
+                ? __('Brand colour cleared. Student pages follow your theme again.', 'turgor-exam-engine')
+                : __('That is not a valid colour, so the brand colour was cleared. Student pages follow your theme.', 'turgor-exam-engine');
+        }
+
+        Brand::save($color);
+
+        return __('Brand colour saved. Every student page now uses it.', 'turgor-exam-engine');
+    }
+
+    /**
+     * The colour behind every button, progress bar and highlight a student
+     * sees. Blank follows the theme.
+     */
+    private static function renderBrand(): void
+    {
+        $saved   = (string) get_option(Brand::OPTION, '');
+        $current = Brand::normalise($saved) ?? '';
+        $preview = $current !== ''
+            ? sprintf('--tg-brand:%1$s;--tg-brand-contrast:%2$s;', $current, Brand::contrastOn($current))
+            : '';
+
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Brand colour', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'The colour of buttons, progress bars, selected answers and highlights on every student-facing page: courses, lessons, quizzes, the profile and the catalog. Leave it unset to follow your theme. The text on top of the colour switches between white and dark automatically so it stays readable.',
+            'turgor-exam-engine'
+        ) . '</p>';
+        echo '<form method="post">';
+        wp_nonce_field(SetupPage::NONCE_ACTION);
+        echo '<input type="hidden" name="turgee_action" value="brand-color">';
+        printf(
+            '<p><label>%s<br><input type="color" name="turgee_brand_color" value="%s"></label> <code>%s</code></p>',
+            esc_html__('Colour', 'turgor-exam-engine'),
+            esc_attr($current !== '' ? $current : '#2563eb'),
+            esc_html($current !== '' ? $current : __('theme colour', 'turgor-exam-engine'))
+        );
+        echo '<p><button type="submit" class="button button-primary">' . esc_html__('Save brand colour', 'turgor-exam-engine') . '</button> ';
+        echo '<button type="submit" name="turgee_brand_reset" value="1" class="button">' . esc_html__('Use theme colour', 'turgor-exam-engine') . '</button></p>';
+        echo '</form>';
+
+        // What students will see, drawn with the saved colour.
+        if ($current !== '') {
+            printf(
+                '<div class="tg-settings__brand-preview" style="%s">'
+                . '<span class="tg-settings__brand-button">%s</span>'
+                . '<span class="tg-settings__brand-bar"><span></span></span>'
+                . '<span class="tg-settings__brand-chip">%s</span></div>',
+                esc_attr($preview),
+                esc_html__('Start course', 'turgor-exam-engine'),
+                esc_html__('In progress', 'turgor-exam-engine')
+            );
+        }
+
+        echo '</section>';
+    }
+
     private static function saveSignInLink(string $url, string $class): string
     {
         SignIn::save($url, $class);
 
         return __('Sign-in link saved.', 'turgor-exam-engine');
+    }
+
+    /**
+     * How to put a Sign in / Create account button or popup trigger on the
+     * site - the part a site owner cannot guess from the "Sign-in link" card.
+     */
+    private static function renderLoginButton(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Sign in button and popup', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'The Sign in links on course, lesson and quiz pages already open the sign-in popup. To add your own button anywhere - a page, the header or a menu - use any of these. The shortcode opens the popup and, if JavaScript is off, falls back to a link to the sign-in page. The #turgor-login and #turgor-signup addresses have no fallback: they only work while the popup is on and JavaScript is enabled (the popup is on while you have not set your own sign-in page address above).',
+            'turgor-exam-engine'
+        ) . '</p>';
+        echo '<ul class="ul-disc">';
+
+        $items = [
+            /* translators: 1: shortcode, 2: shortcode */
+            sprintf(__('Shortcode: put %1$s in a page, widget or Shortcode block. For a Create account button use %2$s. Signed-in visitors see a Sign out link instead (add logout="no" to hide it). Other options: label, class, redirect.', 'turgor-exam-engine'), '<code>[turgee_login_button]</code>', '<code>[turgee_login_button view="signup"]</code>'),
+            /* translators: 1: address, 2: address */
+            sprintf(__('Menu (Appearance → Menus, or the Navigation block): add a Custom link with the address %1$s (or %2$s for Create account) and the text "Sign in". It does nothing without the popup.', 'turgor-exam-engine'), '<code>#turgor-login</code>', '<code>#turgor-signup</code>'),
+            /* translators: %s: CSS class */
+            sprintf(__('Any button or link (Elementor, a Button block, your theme): give it the CSS class %s, or set its link to one of the addresses above (both need the popup).', 'turgor-exam-engine'), '<code>tg-auth-open</code>'),
+            /* translators: 1: address */
+            sprintf(__('A link that opens the popup when someone arrives, for emails and social posts: add %1$s to the end of any page address. It needs the popup, and the address is removed once the popup opens.', 'turgor-exam-engine'), '<code>#turgor-login</code>'),
+        ];
+
+        foreach ($items as $item) {
+            echo '<li>' . wp_kses($item, ['code' => []]) . '</li>';
+        }
+
+        echo '</ul></section>';
     }
 
     /**
@@ -236,7 +337,7 @@ final class SettingsPage
         echo '<section class="tg-tile tg-settings__card">';
         echo '<h2>' . esc_html__('Sign-in link', 'turgor-exam-engine') . '</h2>';
         echo '<p class="description">' . esc_html__(
-            'Where the Sign in buttons on course, lesson and quiz pages send visitors. Leave the address blank to use the WordPress login. If you use a login plugin or your own login page, enter its address - the page to return to is added as redirect_to, or put {return} where your login system expects it. If your login plugin opens a popup from a CSS class, enter that class too; the address stays as a fallback.',
+            'Where the Sign in buttons on course, lesson and quiz pages send visitors. Leave the address blank to use the Turgor login page (the page carrying [turgee_login]) if you have one, otherwise the WordPress login. If you use a login plugin or your own login page, enter its address - the page to return to is added as redirect_to, or put {return} where your login system expects it. If your login plugin opens a popup from a CSS class, enter that class too; the address stays as a fallback.',
             'turgor-exam-engine'
         ) . '</p>';
         echo '<form method="post">';
@@ -284,6 +385,27 @@ final class SettingsPage
             'turgor-exam-engine'
         ) . '</p>';
         self::toggleForm('free-auto-enroll', FreeCourseAccess::enabled());
+        echo '</section>';
+    }
+
+    private static function toggleSignup(bool $enabled): string
+    {
+        Signup::setEnabled($enabled);
+
+        return $enabled
+            ? __('Sign-up is now on. Visitors can create a student account from the login page and popup.', 'turgor-exam-engine')
+            : __('Sign-up is now off. The sign-up form and link are hidden.', 'turgor-exam-engine');
+    }
+
+    private static function renderSignup(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Student sign-up', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'Let visitors create their own account from the login page and the sign-in popup. New accounts get the Subscriber role. This is separate from the WordPress setting "Anyone can register", which only controls wp-login.php. On by default; switch it off to hide the sign-up form and link. Sign-in, sign-up and password-reset attempts are limited per visitor IP address (10 attempts in 15 minutes), so many people behind one shared address, such as a school lab, can hit the limit; the turgee_auth_rate_limit filter raises it.',
+            'turgor-exam-engine'
+        ) . '</p>';
+        self::toggleForm('allow-signup', Signup::enabled());
         echo '</section>';
     }
 

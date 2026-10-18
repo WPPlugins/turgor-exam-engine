@@ -92,3 +92,108 @@
         border-color: rgba(128, 128, 128, 0.2);
     }
 }
+
+/* ---------------------------------------------------------------
+   Accent layer
+   ---------------------------------------------------------------
+   One accent colour, taken from the theme where it declares one.
+   Resolution order:
+     1. --tg-brand, set by a site owner on :root (or any ancestor)
+     2. the theme's --wp--preset--color--primary
+     3. a neutral blue
+   To go back to the plain, colour-free look this stylesheet used to have,
+   set  --tg-accent: currentColor;  on :root. :where() keeps every rule here
+   at zero specificity so a theme or Customizer rule always wins. */
+
+:where(.tg-course-page, .tg-catalog, .tg-step-chrome, .tg-step-sticky, .tg-quiz, .tg-profile, .tg-locked) {
+    --tg-accent: var(--tg-brand, var(--wp--preset--color--primary, #2563eb));
+    --tg-on-accent: var(--tg-brand-contrast, #fff);
+    --tg-ok: #1e8e3e;
+    --tg-danger: #b3261e;
+    --tg-radius: 10px;
+    /* An add-on can set --tg-font; unset, the theme's own font is kept. */
+    font-family: var(--tg-font, inherit);
+    /* For TEXT: pulled toward the theme's own text colour, so it keeps its
+       contrast on a light theme and a dark one without detecting either. */
+    --tg-accent-text: color-mix(in srgb, var(--tg-accent) 70%, currentColor);
+    --tg-ok-text: color-mix(in srgb, var(--tg-ok) 65%, currentColor);
+    --tg-danger-text: color-mix(in srgb, var(--tg-danger) 65%, currentColor);
+}
+
+
+/* Cards */
+
+.tg-catalog__card {
+	border-radius: 12px;
+	background: color-mix(in srgb, currentColor 3%, transparent);
+	transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.tg-catalog__card:hover,
+.tg-catalog__card:focus-within {
+	transform: translateY(-2px);
+	border-color: color-mix(in srgb, var(--tg-accent) 55%, transparent);
+	box-shadow: 0 8px 22px rgba(0, 0, 0, 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tg-catalog__card {
+		transition: none;
+	}
+
+	.tg-catalog__card:hover,
+	.tg-catalog__card:focus-within {
+		transform: none;
+	}
+}
+
+.tg-catalog__thumb {
+	background: color-mix(in srgb, var(--tg-accent) 12%, transparent);
+}
+
+.tg-catalog__title {
+	line-height: 1.3;
+}
+
+.tg-catalog__result {
+	display: inline-block;
+	padding: 0.1em 0.6em;
+	border-radius: 999px;
+	color: var(--tg-ok-text);
+	background: color-mix(in srgb, var(--tg-ok) 14%, transparent);
+	font-weight: 600;
+}
+
+.tg-catalog__cta {
+	border: 0;
+	border-radius: 8px;
+	background: var(--tg-accent);
+	color: var(--tg-on-accent);
+	font-weight: 700;
+	transition: filter 0.15s ease;
+}
+
+.tg-catalog__cta:hover,
+.tg-catalog__cta:focus-visible {
+	filter: brightness(1.1);
+	color: var(--tg-on-accent);
+}
+
+.tg-catalog__link:focus-visible,
+.tg-catalog__cta:focus-visible {
+	outline: 2px solid var(--tg-accent);
+	outline-offset: 2px;
+}
+
+.tg-catalog__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.tg-catalog__chip {
+    padding: 0.1em 0.65em;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+    font-size: 0.85em;
+}

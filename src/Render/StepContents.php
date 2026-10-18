@@ -66,7 +66,7 @@ final class StepContents
 
         $completed = $courseId > 0 ? ProgressReader::completedSteps($userId, $courseId) : [];
 
-        $html = '<section class="tg-step-contents"><h2 class="tg-step-contents__title">'
+        $html = '<section class="tg-step-contents" data-layout="' . esc_attr(CourseContent::layout()) . '"><h2 class="tg-step-contents__title">'
             . esc_html(
                 $isTopic
                     ? __('In this sub-lesson', 'turgor-exam-engine')
@@ -80,7 +80,7 @@ final class StepContents
             foreach ($topics as $topic) {
                 $topicId = (int) $topic['id'];
 
-                $html .= self::step($topicId, (string) $topic['title'], 'topic', $completed);
+                $unit = self::step($topicId, (string) $topic['title'], 'topic', $completed);
 
                 // The topic's own quizzes, nested, so a student can see the
                 // whole shape of the lesson from one place rather than
@@ -88,14 +88,16 @@ final class StepContents
                 $nested = QuizReader::forStep($topicId);
 
                 if ($nested !== []) {
-                    $html .= '<li class="tg-course-content__children"><ul>';
+                    $unit .= '<li class="tg-course-content__children"><ul>';
 
                     foreach ($nested as $quiz) {
-                        $html .= self::step((int) $quiz['id'], (string) $quiz['title'], 'quiz', $completed);
+                        $unit .= self::step((int) $quiz['id'], (string) $quiz['title'], 'quiz', $completed);
                     }
 
-                    $html .= '</ul></li>';
+                    $unit .= '</ul></li>';
                 }
+
+                $html .= CourseContent::tile($unit);
             }
 
             $html .= '</ul>';
@@ -105,7 +107,7 @@ final class StepContents
             $html .= '<ul class="tg-course-content__lessons">';
 
             foreach ($quizzes as $quiz) {
-                $html .= self::step((int) $quiz['id'], (string) $quiz['title'], 'quiz', $completed);
+                $html .= CourseContent::tile(self::step((int) $quiz['id'], (string) $quiz['title'], 'quiz', $completed));
             }
 
             $html .= '</ul>';

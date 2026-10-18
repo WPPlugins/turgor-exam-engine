@@ -7,22 +7,31 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
+use Turgor\LMS\Auth\Auth;
+use Turgor\LMS\Render\FrontEndLogin;
+
 /**
  * Where every "Sign in" link Turgor draws goes - the course page's free
  * enrol prompt, a locked lesson, a quiz, the profile and dashboard blocks.
  *
  * WHY NOT JUST wp_login_url()
  *
- * Turgor has no login system of its own and should not assume WordPress's.
+ * Turgor ships a basic login of its own (see Auth\ and Render\FrontEndLogin)
+ * and uses it by default; a site that sets a Sign-in page address below keeps
+ * whatever login system it already has.
+ *
  * A site may sign people in through a popup plugin, a Google/social login,
  * a membership plugin's page, or its own form - and a Sign in button that
  * always lands on wp-login.php is a dead end on all of them. Some of those
  * plugins filter 'login_url' themselves (then nothing here is needed);
- * many do not.
+ * many do not. When one does, Turgor detects it (externalLoginDetected())
+ * and leaves that address and its own popup alone.
  *
  * TWO SETTINGS, TWO FILTERS
  *
- *   - Sign-in page URL (option turgee_sign_in_url): blank keeps wp_login_url().
+ *   - Sign-in page URL (option turgee_sign_in_url): blank uses the Turgor
+ *     login page (the page carrying [turgee_login]) if one exists, otherwise
+ *     wp_login_url().
  *     `{return}` in it is replaced with the page to come back to (URL-
  *     encoded); without it, `redirect_to=<page>` is appended - the argument
  *     wp-login.php and most login plugins read.
@@ -87,12 +96,25 @@ final class SignIn
     public static function filterUrl($url, $returnTo = ''): string
     {
         $configured = trim((string) get_option(self::URL_OPTION, ''));
+        $returnTo   = (string) $returnTo;
 
         if ($configured === '') {
-            return (string) $url;
-        }
+            // Another plugin already filters login_url: that is the site's
+            // sign-in, so it is neither outranked by our page nor given a popup.
+            if (self::externalLoginDetected()) {
+                return (string) $url;
+            }
 
-        $returnTo = (string) $returnTo;
+            // No custom address: prefer the page that carries [turgee_login]
+            // over wp-login.php, so the visitor stays inside the site's design.
+            $page = FrontEndLogin::loginPageUrl();
+
+            if ($page === null) {
+                return (string) $url;
+            }
+
+            return $returnTo === '' ? $page : add_query_arg('redirect_to', rawurlencode($returnTo), $page);
+        }
 
         if (str_contains($configured, '{return}')) {
             return str_replace('{return}', rawurlencode($returnTo), $configured);
@@ -106,7 +128,22 @@ final class SignIn
      */
     public static function filterClass($class): string
     {
-        return trim((string) $class . ' ' . (string) get_option(self::CLASS_OPTION, ''));
+        // The popup trigger, unless the site sends Sign in to its own login
+        // system - see Auth\Auth::popupEnabled().
+        $popup = Auth::popupEnabled() ? 'tg-auth-open' : '';
+
+        return trim((string) $class . ' ' . $popup . ' ' . (string) get_option(self::CLASS_OPTION, ''));
+    }
+
+    /**
+     * True when some other plugin filters `login_url` (a popup, social or
+     * membership login), i.e. wp_login_url() is not core's own address.
+     * Turgor's own filters are on turgee_lms_sign_in_url, never login_url, so
+     * they cannot make this true.
+     */
+    public static function externalLoginDetected(): bool
+    {
+        return wp_login_url() !== site_url('wp-login.php', 'login');
     }
 
     public static function configuredUrl(): string

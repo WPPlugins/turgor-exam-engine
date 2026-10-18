@@ -11,7 +11,9 @@ use Turgor\LMS\Content\SignIn;
 use Turgor\LMS\Access\CourseAccess;
 use Turgor\LMS\Access\FreeCourseAccess;
 use Turgor\LMS\Api\Routes;
+use Turgor\LMS\Read\CourseOutline;
 use Turgor\LMS\Read\QuizReader;
+use Turgor\LMS\Schema\Tables;
 use Turgor\LMS\Score\QuestionTypes;
 use Turgor\LMS\Write\QuizAttempt;
 use Turgor\LMS\Write\QuizSettings;
@@ -206,7 +208,7 @@ final class QuizPlayer
         // placed by shortcode inside a builder that moves markup around, and an
         // attribute travels with its element. wp_json_encode escapes for JSON,
         // esc_attr for HTML, and between them that is the whole story.
-        $boot = wp_json_encode(self::bootData($state, $quizPostId));
+        $boot = wp_json_encode(self::bootData($state, $quizPostId, $userId));
 
         // The wrapper is static and present at load; the question text
         // inside it arrives later, written by quiz-player.js from the boot
@@ -253,7 +255,7 @@ final class QuizPlayer
      * @param array{state:string, quiz_id:int|null, open_attempt:int|null, used:int, max:int|null} $state
      * @return array<string, mixed>
      */
-    public static function bootData(array $state, int $quizPostId): array
+    public static function bootData(array $state, int $quizPostId, int $userId = 0): array
     {
         $quizId = (int) ($state['quiz_id'] ?? 0);
 
@@ -268,10 +270,62 @@ final class QuizPlayer
             'timeLimit'       => self::effectiveInt($quizId, 'time_limit'),
             'passingPercent'  => self::effectiveFloat($quizId, 'passing_percent'),
             'questionCount'   => $quizId > 0 ? QuizReader::questionCount($quizId) : 0,
+            'negativeRate'    => self::negativeRate($quizId),
 
             'reportReasons'   => self::reportReasons(),
 
+            'nav'             => self::nav($quizPostId, $userId),
+
             'strings'         => self::strings(),
+        ];
+    }
+
+    /**
+     * Where a student goes after the paper: back to the course, and on to
+     * whatever comes next in it.
+     *
+     * The quiz page carries no step chrome of its own, so without this the
+     * result screen is a dead end - a score, and no way to carry on.
+     *
+     * TITLES AND ADDRESSES OF STEPS THE STUDENT MAY ALREADY SEE IN THE
+     * SYLLABUS. Nothing about the paper, so it passes the test bootData()
+     * applies to everything added here. Empty for a quiz that is in no course
+     * (an open mock test), which has nowhere to send anyone.
+     *
+     * @return array{course: array{url: string, title: string}|null, next: array{url: string, label: string, title: string}|null}
+     */
+    private static function nav(int $quizPostId, int $userId): array
+    {
+        $none = ['course' => null, 'next' => null];
+
+        if ($userId <= 0) {
+            return $none;
+        }
+
+        $courseId = (int) CourseAccess::courseIdForUserStep($userId, $quizPostId);
+
+        if ($courseId <= 0) {
+            return $none;
+        }
+
+        $around = CourseOutline::around($courseId, $quizPostId);
+        $next   = null;
+
+        if ($around['next'] !== null) {
+            $type = (string) ($around['next']['type'] ?? 'lesson');
+            $next = [
+                'url'   => (string) get_permalink((int) $around['next']['id']),
+                'label' => StepChrome::directionLabel('next', $type),
+                'title' => (string) $around['next']['title'],
+            ];
+        }
+
+        return [
+            'course' => [
+                'url'   => (string) get_permalink($courseId),
+                'title' => (string) get_the_title($courseId),
+            ],
+            'next'   => $next,
         ];
     }
 
@@ -338,6 +392,37 @@ final class QuizPlayer
      * introducing a dependency between the two just to save four lines is
      * the kind of coupling that outlives the reason for it.
      */
+    /**
+     * The share of a question's marks a wrong answer costs, or null when the
+     * quiz does not mark negatively.
+     *
+     * A fact about the quiz's SHAPE, not its content, so it may sit in the
+     * boot payload beside the time limit and pass mark. It belongs on the
+     * intro screen: a student choosing whether to begin a paper in which
+     * guessing costs marks should know that BEFORE the clock starts, not
+     * find it in the header of a running attempt.
+     */
+    private static function negativeRate(int $quizId): ?float
+    {
+        if ($quizId <= 0) {
+            return null;
+        }
+
+        global $wpdb;
+
+        $row = $wpdb->get_row($wpdb->prepare(
+            'SELECT negative_marking, negative_rate FROM %i WHERE id = %d',
+            Tables::quizzes(),
+            $quizId
+        ));
+
+        if ($row === null || (int) $row->negative_marking !== 1 || (float) $row->negative_rate <= 0) {
+            return null;
+        }
+
+        return (float) $row->negative_rate;
+    }
+
     private static function effectiveInt(int $quizId, string $setting): ?int
     {
         if ($quizId <= 0) {
@@ -440,11 +525,53 @@ final class QuizPlayer
             'next'         => __('Next', 'turgor-exam-engine'),
             'previous'     => __('Previous', 'turgor-exam-engine'),
             'submit'       => __('Submit quiz', 'turgor-exam-engine'),
+            // Only the fallback for a browser with no <dialog>; the dialog
+            // itself says it in submitHeading, answered and submitFinal.
             'confirm'      => __('Submit this quiz now? You cannot change your answers afterwards.', 'turgor-exam-engine'),
+            'submitHeading' => __('Submit this quiz?', 'turgor-exam-engine'),
+            'submitFinal'  => __('You cannot change your answers afterwards.', 'turgor-exam-engine'),
+            'keepGoing'    => __('Keep going', 'turgor-exam-engine'),
+
+            // The question palette and flags (the student's own notes, kept in
+            // their browser - never part of the paper).
+            'questionsNav' => __('Questions', 'turgor-exam-engine'),
+            'paletteKey'   => __('Filled = answered. A flag marks a question you want to come back to.', 'turgor-exam-engine'),
+            'flag'         => __('Flag for review', 'turgor-exam-engine'),
+            'flagged'      => __('Flagged', 'turgor-exam-engine'),
+            /* translators: %s: the question's number */
+            'goToQuestion' => __('Go to question %s', 'turgor-exam-engine'),
+            'qAnswered'    => __('answered', 'turgor-exam-engine'),
+            'qUnanswered'  => __('not answered', 'turgor-exam-engine'),
+            'qFlagged'     => __('flagged', 'turgor-exam-engine'),
+
+            // Reading aids, the essay counter, and the review's filters.
+            'tools'        => __('Reading options', 'turgor-exam-engine'),
+            'smaller'      => __('Smaller text', 'turgor-exam-engine'),
+            'larger'       => __('Larger text', 'turgor-exam-engine'),
+            'contrast'     => __('High contrast', 'turgor-exam-engine'),
+            'focusMode'    => __('Focus mode', 'turgor-exam-engine'),
+            'shortcuts'    => __('Shortcuts: 1-9 choose an answer, N next page, P previous page, F flag.', 'turgor-exam-engine'),
+            'wordOne'      => __('1 word', 'turgor-exam-engine'),
+            /* translators: %s: how many words an essay answer has so far */
+            'words'        => __('%s words', 'turgor-exam-engine'),
+            'filterLabel'  => __('Show these questions', 'turgor-exam-engine'),
+            'filterAll'    => __('All', 'turgor-exam-engine'),
+            'bySection'    => __('Score by section', 'turgor-exam-engine'),
+            'flaggedOne'   => __('1 question is flagged for review.', 'turgor-exam-engine'),
+            /* translators: %s: how many questions are flagged (always more than one) */
+            'flaggedMany'  => __('%s questions are flagged for review.', 'turgor-exam-engine'),
+            'unansweredOne' => __('1 question is still unanswered.', 'turgor-exam-engine'),
+            /* translators: %s: how many questions are unanswered (always more than one) */
+            'unanswered'   => __('%s questions are still unanswered.', 'turgor-exam-engine'),
             'review'       => __('Review answers', 'turgor-exam-engine'),
+            'backToCourse' => __('Back to course', 'turgor-exam-engine'),
+            'retake'       => __('Retake quiz', 'turgor-exam-engine'),
+            /* translators: %s: the pass mark as a percentage, e.g. "60%" */
+            'passMarkWas'  => __('Pass mark was %s', 'turgor-exam-engine'),
             'saving'       => __('Saving…', 'turgor-exam-engine'),
             'saved'        => __('Saved', 'turgor-exam-engine'),
             'saveFailed'   => __('Not saved - check your connection', 'turgor-exam-engine'),
+            'unsaved'      => __('Some answers could not be saved yet. Check your connection - we are retrying. Your quiz has not been submitted.', 'turgor-exam-engine'),
 
             // Offered after a failed start, submit or review - never after a
             // stale nonce, which would fail identically for ever.
@@ -452,6 +579,9 @@ final class QuizPlayer
             'clear'        => __('Clear answer', 'turgor-exam-engine'),
             'hint'         => __('Hint', 'turgor-exam-engine'),
             'timeLeft'     => __('Time left', 'turgor-exam-engine'),
+            // Spoken to screen readers at two points of the countdown.
+            'fiveLeft'     => __('5 minutes left', 'turgor-exam-engine'),
+            'oneLeft'      => __('1 minute left', 'turgor-exam-engine'),
 
             // The intro screen, before an attempt exists - facts about the
             // quiz's shape, never its content. See bootData()'s own docblock.

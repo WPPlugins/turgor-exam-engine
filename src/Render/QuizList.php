@@ -130,7 +130,15 @@ final class QuizList
             . '<a class="tg-catalog__link" href="' . esc_url($url) . '">'
             . '<h3 class="tg-catalog__title">' . esc_html(get_the_title($quiz)) . '</h3>'
             . (has_excerpt($quiz) ? '<p class="tg-catalog__excerpt">' . esc_html(get_the_excerpt($quiz)) . '</p>' : '')
-            . '<p class="tg-catalog__price">' . esc_html(implode(' · ', $meta)) . '</p>'
+            // One chip each - "10 minutes" and "Negative marking" are facts a
+            // student compares between tests, and a single dotted sentence
+            // made them read as one.
+            . '<p class="tg-catalog__price tg-catalog__chips">'
+            . implode('', array_map(
+                static fn (string $fact): string => '<span class="tg-catalog__chip">' . esc_html($fact) . '</span>',
+                $meta
+            ))
+            . '</p>'
             . ($result !== '' ? '<p class="tg-catalog__price tg-catalog__result">' . esc_html($result) . '</p>' : '')
             . '</a>'
             . '<a class="tg-catalog__cta" href="' . esc_url($url) . '">' . esc_html($cta) . '</a>'

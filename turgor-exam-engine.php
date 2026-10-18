@@ -3,7 +3,7 @@ declare(strict_types=1);
 /**
  * Plugin Name: Turgor Exam Engine
  * Description: Mock tests and exams with negative marking, timed sections and numeric-range answers, plus the courses around them.
- * Version:     0.4.0
+ * Version:     0.5.0
  * Requires PHP: 8.1
  * Requires at least: 6.7
  * Author:      Turgor Labs
@@ -17,8 +17,13 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
-define('TURGEE_VERSION', '0.4.0');
+define('TURGEE_VERSION', '0.5.0');
 define('TURGEE_FILE', __FILE__);
+
+// The oldest Turgor Exam Engine Pro this release works with - see
+// Access\Capabilities::proIsTooOld(). 0.3.23 is the last Pro released before
+// this check existed, so every Pro a customer can have today passes.
+define('TURGEE_MIN_PRO_VERSION', '0.3.23');
 
 $turgeeAutoload = __DIR__ . '/vendor/autoload.php';
 if (file_exists($turgeeAutoload)) {
@@ -90,9 +95,17 @@ add_action('rest_api_init', [\Turgor\LMS\Api\Gate::class, 'register']);
 // nothing and the filter leaves the email exactly as core wrote it.
 \Turgor\LMS\Render\FrontEndLogin::boot();
 
+// Front-end signup, login and the sign-in popup; the hooks Turgor Exam Engine
+// Pro's Login add-on builds on. See src/Auth/Auth.php.
+\Turgor\LMS\Auth\Auth::boot();
+
 // Where every Sign in link Turgor draws points - a site's own login page or
 // popup plugin rather than always wp-login.php. See Content\SignIn.
 \Turgor\LMS\Content\SignIn::boot();
+
+// The site's brand colour as one CSS variable the whole front end reads. See
+// Content\Brand.
+\Turgor\LMS\Content\Brand::boot();
 
 // Puts the quiz player where LearnDash used to put the quiz: a the_content
 // filter on single sfwd-quiz posts, plus [turgee_quiz] for placing one by hand.

@@ -96,6 +96,48 @@
 		return title !== '' && plain(question.text).indexOf(title) !== 0;
 	}
 
+	/**
+	 * Whether the page already has a main heading with this text.
+	 */
+	function themeShowsTitle(text) {
+		var plain = function (value) {
+			return String(value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+		};
+
+		var wanted = plain(text);
+		var headings = document.querySelectorAll('h1');
+
+		for (var i = 0; i < headings.length; i++) {
+			if (plain(headings[i].textContent) === wanted) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/** Text sizes for the A- / A+ buttons, as multiples of the theme's own. */
+	var SIZES = [0.9, 1, 1.15, 1.3, 1.5];
+
+	function readPrefs() {
+		try {
+			var stored = JSON.parse(window.localStorage.getItem('tg_quiz_prefs') || '{}');
+
+			return {
+				size: Math.max(0, Math.min(SIZES.length - 1, Number(stored.size === undefined ? 1 : stored.size))),
+				contrast: !!stored.contrast
+			};
+		} catch (e) {
+			return { size: 1, contrast: false };
+		}
+	}
+
+	function writePrefs(prefs) {
+		try {
+			window.localStorage.setItem('tg_quiz_prefs', JSON.stringify(prefs));
+		} catch (e) { /* private mode: the choice lasts for this page view */ }
+	}
+
 	function Player(root) {
 		this.root = root;
 		this.config = JSON.parse(root.getAttribute('data-tg-quiz') || '{}');
@@ -107,6 +149,16 @@
 		this.ticker = null;
 		this.saves = {};
 		this.submitting = false;
+
+		// Question ids the student has flagged to come back to. Kept in this
+		// browser only (see loadFlags): a flag is a note to oneself, not part
+		// of the paper, so it is never sent to the server or graded.
+		this.flagged = {};
+
+		// The student's own reading preferences (text size, high contrast).
+		// Stored in their browser, applied to the player and nothing else.
+		this.prefs = readPrefs();
+		this.keysBound = false;
 
 		// Set only once a review has been drawn - see drawReview. Null here
 		// so reportControl() has something falsy to test rather than reading
@@ -205,6 +257,14 @@
 			box.appendChild(meta);
 		}
 
+		// Before the clock starts, not after: under negative marking a wrong
+		// guess costs marks, and that is the thing to know before beginning.
+		if (Number(this.config.negativeRate) > 0) {
+			box.appendChild(el('p', 'tg-quiz__negative-note', format(this.text.penaltyShare, [
+				Math.round(Number(this.config.negativeRate) * 10000) / 100 + '%'
+			])));
+		}
+
 		// Only when the quiz is actually limited. "Attempt 3 of unlimited" is
 		// noise, and NULL max means unlimited - see QuizAttempt::availability.
 		if (this.config.attemptsMax) {
@@ -274,7 +334,9 @@
 			.then(function (paper) {
 				self.paper = paper;
 				self.page = 0;
+				self.loadFlags();
 				self.startClock();
+				self.bindKeys();
 				self.draw();
 			})
 			.catch(function (error) {
@@ -324,6 +386,23 @@
 
 		if (node) {
 			node.textContent = this.asClock(left);
+			this.markClock(node.parentNode, left);
+		}
+
+		// Spoken once as each mark is CROSSED, not every second and not on an
+		// exact-second match: a background tab throttles timers, and a tick
+		// that lands on 299 would otherwise never say it. A resumed attempt
+		// that starts below a mark says nothing for it.
+		var before = this.lastLeft;
+
+		this.lastLeft = left;
+
+		if (before !== undefined && before !== null) {
+			if (before > 60 && left <= 60) {
+				this.announce(this.text.oneLeft);
+			} else if (before > 300 && left <= 300) {
+				this.announce(this.text.fiveLeft);
+			}
 		}
 
 		if (left > 0) {
@@ -369,13 +448,47 @@
 		return pages.length ? pages : [[]];
 	};
 
+	/**
+	 * Bring the player's new screen into view and put keyboard focus on it.
+	 *
+	 * Every screen here is built by wiping and redrawing the root, which drops
+	 * focus to <body> and leaves the scroll position where the OLD screen was -
+	 * so Next landed a student among the next question's answers with its
+	 * wording scrolled off above, and a submitted quiz left them looking at
+	 * blank space below a result that had got shorter. The heading takes
+	 * focus (tabindex -1: reachable by script, not a stop in the tab order)
+	 * so a screen reader announces where it is.
+	 */
+	Player.prototype.reveal = function () {
+		var heading = this.root.querySelector('h2');
+
+		if (heading) {
+			heading.setAttribute('tabindex', '-1');
+			heading.focus({ preventScroll: true });
+		}
+
+		var top = this.root.getBoundingClientRect().top;
+
+		if (top < 0 || top > window.innerHeight * 0.5) {
+			this.root.scrollIntoView({ block: 'start' });
+		}
+	};
+
+	Player.prototype.applyPrefs = function () {
+		this.root.style.setProperty('--tg-quiz-scale', String(SIZES[this.prefs.size]));
+		this.root.classList.toggle('tg-quiz--contrast', this.prefs.contrast);
+	};
+
 	Player.prototype.draw = function () {
 		this.clear();
+		this.applyPrefs();
 
 		var pages = this.pages();
 		var current = pages[Math.min(this.page, pages.length - 1)] || [];
 
 		this.root.appendChild(this.header());
+		this.root.appendChild(this.statusBar());
+		this.root.appendChild(this.palette(pages));
 
 		var list = el('ol', 'tg-quiz__questions');
 		var offset = 0;
@@ -434,21 +547,18 @@
 	Player.prototype.header = function () {
 		var head = el('div', 'tg-quiz__header');
 
-		head.appendChild(el('h2', 'tg-quiz__title', this.paper.title || this.config.title));
+		var titleText = this.paper.title || this.config.title;
+		var title = el('h2', 'tg-quiz__title', titleText);
 
-		var meta = el('div', 'tg-quiz__meta');
-
-		meta.appendChild(el('span', 'tg-quiz__progress', this.answeredLabel()));
-
-		if (this.deadline !== null) {
-			var clock = el('span', 'tg-quiz__clock');
-
-			clock.appendChild(el('span', 'tg-quiz__clock-label', this.text.timeLeft));
-			clock.appendChild(el('span', 'tg-quiz__clock-value', this.asClock(this.remaining())));
-			meta.appendChild(clock);
+		// The theme usually prints the quiz's title as the page heading, and
+		// the same words again a line below it read as a mistake. Where it
+		// has, this one is kept for screen readers (and as the focus target
+		// after a page change) but not drawn.
+		if (themeShowsTitle(titleText)) {
+			title.className += ' tg-quiz__sr';
 		}
 
-		head.appendChild(meta);
+		head.appendChild(title);
 
 		// negative_rate is a share of each question's marks (0.25 = a
 		// quarter). Questions with their own penalty say so on the question.
@@ -461,6 +571,59 @@
 		}
 
 		return head;
+	};
+
+	/**
+	 * How many are answered and how long is left, kept on screen while the
+	 * student scrolls. It used to be part of the header and scrolled away with
+	 * it, so the clock was out of sight exactly when a student was deep in a
+	 * long question.
+	 *
+	 * The countdown is a role="timer" - which a screen reader does NOT read out
+	 * every second - plus a separate polite live region that speaks only at the
+	 * five- and one-minute marks (see tick()).
+	 */
+	Player.prototype.statusBar = function () {
+		var bar = el('div', 'tg-quiz__status');
+
+		bar.appendChild(el('span', 'tg-quiz__progress', this.answeredLabel()));
+
+		if (this.deadline !== null) {
+			var clock = el('span', 'tg-quiz__clock');
+			var value = el('span', 'tg-quiz__clock-value', this.asClock(this.remaining()));
+
+			clock.setAttribute('role', 'timer');
+			clock.appendChild(el('span', 'tg-quiz__clock-label', this.text.timeLeft));
+			clock.appendChild(value);
+			bar.appendChild(clock);
+
+			this.markClock(clock, this.remaining());
+		}
+
+		var speak = el('span', 'tg-quiz__sr');
+
+		speak.setAttribute('aria-live', 'polite');
+		bar.appendChild(speak);
+
+		return bar;
+	};
+
+	/**
+	 * The clock turns urgent at five minutes and again at one, in words as
+	 * well as colour (the "Time left" label gains a warning class that the
+	 * stylesheet also gives a weight, not just a hue).
+	 */
+	Player.prototype.markClock = function (clock, left) {
+		clock.classList.toggle('tg-quiz__clock--low', left !== null && left <= 300);
+		clock.classList.toggle('tg-quiz__clock--critical', left !== null && left <= 60);
+	};
+
+	Player.prototype.announce = function (message) {
+		var node = this.root.querySelector('.tg-quiz__sr');
+
+		if (node) {
+			node.textContent = message;
+		}
 	};
 
 	Player.prototype.answeredLabel = function () {
@@ -517,9 +680,324 @@
 		if (node) {
 			node.textContent = this.answeredLabel();
 		}
+
+		this.refreshPalette();
+	};
+
+	// -----------------------------------------------------------------
+	// The question palette and flags
+	// -----------------------------------------------------------------
+
+	Player.prototype.flagKey = function () {
+		return 'tg_quiz_flags_' + this.paper.attempt_id;
+	};
+
+	/**
+	 * Flags survive a reload of the same attempt. Wrapped in try/catch because
+	 * storage is absent or refuses in a private window, and a quiz must not
+	 * fail to start over a convenience.
+	 */
+	Player.prototype.loadFlags = function () {
+		this.flagged = {};
+
+		try {
+			var stored = JSON.parse(window.localStorage.getItem(this.flagKey()) || '[]');
+
+			for (var i = 0; i < stored.length; i++) {
+				this.flagged[stored[i]] = true;
+			}
+		} catch (e) {
+			this.flagged = {};
+		}
+	};
+
+	Player.prototype.saveFlags = function () {
+		try {
+			window.localStorage.setItem(this.flagKey(), JSON.stringify(Object.keys(this.flagged)));
+		} catch (e) { /* private mode: flags last for this page view only */ }
+	};
+
+	Player.prototype.flaggedCount = function () {
+		return Object.keys(this.flagged).length;
+	};
+
+	Player.prototype.toggleFlag = function (question, button) {
+		if (this.flagged[question.id]) {
+			delete this.flagged[question.id];
+		} else {
+			this.flagged[question.id] = true;
+		}
+
+		this.saveFlags();
+		this.paintFlag(question, button);
+		this.refreshPalette();
+	};
+
+	Player.prototype.paintFlag = function (question, button) {
+		var on = !!this.flagged[question.id];
+
+		button.setAttribute('aria-pressed', on ? 'true' : 'false');
+		button.textContent = on ? this.text.flagged : this.text.flag;
+		button.classList.toggle('is-flagged', on);
+	};
+
+	/**
+	 * One button per question: what the student has done with it, and a way
+	 * to jump straight there.
+	 *
+	 * Answered, flagged and not-answered are told apart by fill, a marker AND
+	 * words in the accessible name - never by colour alone. It is a <details>
+	 * so a 60-question paper does not push the first question off a phone
+	 * screen: closed by default on a narrow one, open on a wide one.
+	 */
+	Player.prototype.palette = function (pages) {
+		var self = this;
+		var box = el('details', 'tg-quiz__palette');
+		var summary = el('summary', 'tg-quiz__palette-summary', this.text.questionsNav);
+		var grid = el('div', 'tg-quiz__palette-grid');
+		var perPage = Number(this.paper.questions_per_page) || 0;
+		var all = this.paper.questions;
+		var currentIds = {};
+
+		(pages[Math.min(this.page, pages.length - 1)] || []).forEach(function (q) {
+			currentIds[q.id] = true;
+		});
+
+		if (window.matchMedia && window.matchMedia('(min-width: 640px)').matches) {
+			box.open = true;
+		}
+
+		box.appendChild(summary);
+
+		all.forEach(function (question, index) {
+			var button = el('button', 'tg-quiz__pal', index + 1);
+
+			button.type = 'button';
+			button.setAttribute('data-q', question.id);
+			button.setAttribute('data-index', index);
+
+			if (currentIds[question.id]) {
+				button.setAttribute('aria-current', 'true');
+			}
+
+			button.addEventListener('click', function () {
+				self.jumpTo(index, perPage);
+			});
+
+			grid.appendChild(button);
+		});
+
+		box.appendChild(grid);
+		box.appendChild(el('p', 'tg-quiz__palette-key', this.text.paletteKey));
+		box.appendChild(this.tools());
+
+		this.paintPalette(grid);
+
+		return box;
+	};
+
+	/**
+	 * Reading aids: text size, high contrast, and a focus mode that hides the
+	 * site's own header, footer and menus while a paper is being sat.
+	 */
+	Player.prototype.tools = function () {
+		var self = this;
+		var bar = el('div', 'tg-quiz__tools');
+
+		bar.setAttribute('role', 'group');
+		bar.setAttribute('aria-label', this.text.tools);
+
+		function button(label, aria, onClick, pressed) {
+			var b = el('button', 'tg-quiz__tool', label);
+
+			b.type = 'button';
+			b.setAttribute('aria-label', aria);
+
+			if (pressed !== undefined) {
+				b.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+			}
+
+			b.addEventListener('click', function () {
+				onClick(b);
+			});
+
+			return b;
+		}
+
+		bar.appendChild(button('A\u2212', this.text.smaller, function () {
+			self.prefs.size = Math.max(0, self.prefs.size - 1);
+			writePrefs(self.prefs);
+			self.applyPrefs();
+		}));
+
+		bar.appendChild(button('A+', this.text.larger, function () {
+			self.prefs.size = Math.min(SIZES.length - 1, self.prefs.size + 1);
+			writePrefs(self.prefs);
+			self.applyPrefs();
+		}));
+
+		bar.appendChild(button(this.text.contrast, this.text.contrast, function (b) {
+			self.prefs.contrast = !self.prefs.contrast;
+			writePrefs(self.prefs);
+			self.applyPrefs();
+			b.setAttribute('aria-pressed', self.prefs.contrast ? 'true' : 'false');
+		}, this.prefs.contrast));
+
+		bar.appendChild(button(this.text.focusMode, this.text.focusMode, function (b) {
+			var on = document.body.classList.toggle('tg-quiz-focus');
+
+			b.setAttribute('aria-pressed', on ? 'true' : 'false');
+		}, document.body.classList.contains('tg-quiz-focus')));
+
+		bar.appendChild(el('p', 'tg-quiz__shortcuts', this.text.shortcuts));
+
+		return bar;
+	};
+
+	Player.prototype.paintPalette = function (grid) {
+		var buttons = grid.querySelectorAll('.tg-quiz__pal');
+
+		for (var i = 0; i < buttons.length; i++) {
+			var question = this.paper.questions[Number(buttons[i].getAttribute('data-index'))];
+			var answered = isAnswered(question);
+			var flagged = !!this.flagged[question.id];
+			var words = [format(this.text.goToQuestion, [i + 1]), answered ? this.text.qAnswered : this.text.qUnanswered];
+
+			if (flagged) {
+				words.push(this.text.qFlagged);
+			}
+
+			buttons[i].classList.toggle('is-answered', answered);
+			buttons[i].classList.toggle('is-flagged', flagged);
+			buttons[i].setAttribute('aria-label', words.join(', '));
+		}
+	};
+
+	Player.prototype.refreshPalette = function () {
+		var grid = this.root.querySelector('.tg-quiz__palette-grid');
+
+		if (grid) {
+			this.paintPalette(grid);
+		}
+	};
+
+	/**
+	 * Keyboard shortcuts while a paper is being sat: 1-9 choose that option,
+	 * N / P next and previous page, F flag. They never fire while the student
+	 * is typing in a box, with a modifier held, or with a dialog open - a
+	 * shortcut that eats a letter out of an essay is worse than none.
+	 */
+	Player.prototype.bindKeys = function () {
+		if (this.keysBound) {
+			return;
+		}
+
+		this.keysBound = true;
+
+		var self = this;
+
+		document.addEventListener('keydown', function (event) {
+			if (!self.paper || self.result || event.ctrlKey || event.metaKey || event.altKey) {
+				return;
+			}
+
+			var target = event.target;
+			var tag = target && target.tagName;
+
+			if (tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && target.type === 'text') || (target && target.isContentEditable)) {
+				return;
+			}
+
+			if (document.querySelector('dialog[open]')) {
+				return;
+			}
+
+			var key = event.key.toLowerCase();
+
+			if (key === 'n' || key === 'p') {
+				var button = self.root.querySelector(key === 'n' ? '.tg-quiz__button--next' : '.tg-quiz__button--prev');
+
+				if (button) {
+					event.preventDefault();
+					button.click();
+				}
+
+				return;
+			}
+
+			var question = self.activeQuestionNode();
+
+			if (!question) {
+				return;
+			}
+
+			if (key === 'f') {
+				var flagButton = question.querySelector('.tg-quiz__flag');
+
+				if (flagButton) {
+					event.preventDefault();
+					flagButton.click();
+				}
+
+				return;
+			}
+
+			if (/^[1-9]$/.test(key)) {
+				var inputs = question.querySelectorAll('.tg-quiz__option input');
+				var chosen = inputs[Number(key) - 1];
+
+				if (chosen) {
+					event.preventDefault();
+					chosen.click();
+				}
+			}
+		});
+	};
+
+	/**
+	 * The question a shortcut applies to: the one holding focus, else the first
+	 * one on screen.
+	 */
+	Player.prototype.activeQuestionNode = function () {
+		var focused = document.activeElement && document.activeElement.closest
+			? document.activeElement.closest('.tg-quiz__question')
+			: null;
+
+		if (focused) {
+			return focused;
+		}
+
+		var nodes = this.root.querySelectorAll('.tg-quiz__questions:not(.tg-quiz__questions--review) .tg-quiz__question');
+
+		for (var i = 0; i < nodes.length; i++) {
+			if (nodes[i].getBoundingClientRect().bottom > 80) {
+				return nodes[i];
+			}
+		}
+
+		return nodes[0] || null;
+	};
+
+	Player.prototype.jumpTo = function (index, perPage) {
+		var question = this.paper.questions[index];
+		var target = perPage > 0 ? Math.floor(index / perPage) : 0;
+
+		if (target !== this.page) {
+			this.page = target;
+			this.draw();
+		}
+
+		var node = this.root.querySelector('[data-question="' + question.id + '"]');
+
+		if (node) {
+			node.setAttribute('tabindex', '-1');
+			node.focus({ preventScroll: true });
+			node.scrollIntoView({ block: 'start' });
+		}
 	};
 
 	Player.prototype.question = function (question, number) {
+		var self = this;
 		var item = el('li', 'tg-quiz__question');
 
 		item.setAttribute('data-question', question.id);
@@ -546,13 +1024,25 @@
 			])));
 		}
 
+		var flag = el('button', 'tg-quiz__flag');
+
+		flag.type = 'button';
+		this.paintFlag(question, flag);
+		flag.addEventListener('click', function () {
+			self.toggleFlag(question, flag);
+		});
+		head.appendChild(flag);
+
 		item.appendChild(head);
 
 		if (titleAddsSomething(question)) {
 			item.appendChild(el('h3', 'tg-quiz__question-title', question.title));
 		}
 
-		item.appendChild(html(el('div', 'tg-quiz__question-text'), question.text));
+		var body = html(el('div', 'tg-quiz__question-text'), question.text);
+
+		body.id = 'tg-qt-' + question.id;
+		item.appendChild(body);
 
 		if (question.essay) {
 			item.appendChild(el('p', 'tg-quiz__instruction', this.text.writeEssay));
@@ -580,6 +1070,27 @@
 			));
 
 			item.appendChild(this.options(question));
+		}
+
+		// Name the answer controls after the question, so a screen reader
+		// announces "Which pigment...? group" rather than a bare list of radio
+		// buttons, and a text box is not an unlabelled field.
+		var control = item.lastChild;
+
+		if (control && control.nodeType === 1) {
+			var field = control.querySelector('input[type="text"], textarea');
+
+			if (field && !field.getAttribute('aria-label')) {
+				field.setAttribute('aria-labelledby', body.id);
+			}
+
+			// Not on a list: role="group" would replace the ordered list a
+			// screen reader announces the sorting question as.
+			if (control.tagName !== 'OL') {
+				control.setAttribute('role', 'group');
+			}
+
+			control.setAttribute('aria-labelledby', body.id);
 		}
 
 		if (question.hint) {
@@ -699,14 +1210,32 @@
 		input.rows = 8;
 		input.value = (question.filled || [])[0] || '';
 
+		var count = el('p', 'tg-quiz__word-count');
+
+		function words(text) {
+			var found = String(text).trim().match(/\S+/g);
+
+			return found ? found.length : 0;
+		}
+
+		function paintCount() {
+			var n = words(input.value);
+
+			count.textContent = n === 1 ? self.text.wordOne : format(self.text.words, [n]);
+		}
+
+		paintCount();
+
 		input.addEventListener('input', function () {
 			question.filled = [input.value];
 
+			paintCount();
 			self.refreshProgress();
 			self.queueSave(question.id, null, question.filled);
 		});
 
 		wrap.appendChild(input);
+		wrap.appendChild(count);
 
 		return wrap;
 	};
@@ -935,7 +1464,14 @@
 		var state = this.saves[questionId];
 
 		if (!state) {
-			state = this.saves[questionId] = { timer: null, next: null, chain: Promise.resolve() };
+			state = this.saves[questionId] = {
+				timer: null,
+				next: null,
+				chain: Promise.resolve(),
+				failed: null,
+				retries: 0,
+				retryTimer: null
+			};
 		}
 
 		state.next = { selected: picked || [], filled: typed || [] };
@@ -964,6 +1500,15 @@
 			return Promise.resolve();
 		}
 
+		// An answer that failed to save is sent again here rather than dropped.
+		// A newer answer for the same question replaces it - it is the one the
+		// student meant - so it is only used when nothing newer is waiting.
+		if (state.next === null && state.failed) {
+			state.next = state.failed;
+		}
+
+		state.failed = null;
+
 		if (state.next === null) {
 			return state.chain;
 		}
@@ -989,6 +1534,7 @@
 				selected: sending.selected,
 				filled: sending.filled
 			}).then(function () {
+				state.retries = 0;
 				self.saveState(questionId, self.text.saved, 'saved');
 			}).catch(function (error) {
 				// The server has just told us the clock ran out. It is the
@@ -1003,11 +1549,57 @@
 
 				// Caught, so the chain survives. A failed save must not stop
 				// the next answer from being sent.
+				//
+				// KEPT, and retried. It used to be dropped here, so a dropped
+				// connection quietly turned an answer the student had given
+				// into "Not answered" at grading.
+				if (state.next === null) {
+					state.failed = sending;
+				}
+
 				self.saveState(questionId, self.text.saveFailed, 'failed');
+				self.scheduleRetry(questionId);
 			});
 		});
 
 		return state.chain;
+	};
+
+	/**
+	 * Try a failed save again after a pause that grows each time (3s, 6s, 12s,
+	 * up to 30s), so a student who walks back into signal does not have to
+	 * touch the question again for it to go through.
+	 */
+	Player.prototype.scheduleRetry = function (questionId) {
+		var self = this;
+		var state = this.saves[questionId];
+
+		if (!state || state.retryTimer || this.submitting) {
+			return;
+		}
+
+		var delay = Math.min(30000, 3000 * Math.pow(2, state.retries));
+
+		state.retries++;
+		state.retryTimer = window.setTimeout(function () {
+			state.retryTimer = null;
+			self.flush(questionId);
+		}, delay);
+	};
+
+	/**
+	 * Questions whose latest answer has still not reached the server.
+	 */
+	Player.prototype.unsaved = function () {
+		var ids = [];
+
+		for (var id in this.saves) {
+			if (Object.prototype.hasOwnProperty.call(this.saves, id) && this.saves[id].failed) {
+				ids.push(id);
+			}
+		}
+
+		return ids;
 	};
 
 	/**
@@ -1030,6 +1622,11 @@
 			if (state.timer) {
 				window.clearTimeout(state.timer);
 				state.timer = null;
+			}
+
+			if (state.retryTimer) {
+				window.clearTimeout(state.retryTimer);
+				state.retryTimer = null;
 			}
 
 			waiting.push(this.flush(id));
@@ -1075,6 +1672,7 @@
 			back.addEventListener('click', function () {
 				self.page--;
 				self.draw();
+				self.reveal();
 			});
 
 			bar.appendChild(back);
@@ -1087,6 +1685,7 @@
 			next.addEventListener('click', function () {
 				self.page++;
 				self.draw();
+				self.reveal();
 			});
 
 			bar.appendChild(next);
@@ -1096,15 +1695,112 @@
 
 		submit.type = 'button';
 		submit.addEventListener('click', function () {
-			if (window.confirm(self.text.confirm)) {
+			self.confirmSubmit(function () {
 				submit.disabled = true;
 				self.submit(false);
-			}
+			});
 		});
 
 		bar.appendChild(submit);
 
 		return bar;
+	};
+
+	/**
+	 * Ask before handing the paper in, and say what is being handed in.
+	 *
+	 * An in-page dialog rather than window.confirm(): the native box cannot
+	 * say how many questions are still blank - the one fact a student needs at
+	 * that moment, and under negative marking the difference between a skipped
+	 * question and a wrong one - and it can be suppressed by the browser. The
+	 * default button is "keep going", so a stray Enter does not submit.
+	 *
+	 * Falls back to window.confirm() where <dialog> is not available.
+	 */
+	Player.prototype.confirmSubmit = function (onConfirm) {
+		var self = this;
+		var dialog = document.createElement('dialog');
+
+		if (typeof dialog.showModal !== 'function') {
+			if (window.confirm(this.text.confirm)) {
+				onConfirm();
+			}
+
+			return;
+		}
+
+		// Never two at once, whatever happened to the last one.
+		var stale = this.root.querySelectorAll('.tg-quiz__dialog');
+
+		for (var s = 0; s < stale.length; s++) {
+			stale[s].parentNode.removeChild(stale[s]);
+		}
+
+		var total = this.paper.questions.length;
+		var blank = 0;
+
+		for (var i = 0; i < total; i++) {
+			if (!isAnswered(this.paper.questions[i])) {
+				blank++;
+			}
+		}
+
+		dialog.className = 'tg-quiz__dialog';
+		dialog.setAttribute('aria-labelledby', 'tg-quiz-submit-heading');
+
+		var heading = el('h3', 'tg-quiz__dialog-heading', this.text.submitHeading);
+
+		heading.id = 'tg-quiz-submit-heading';
+		dialog.appendChild(heading);
+
+		dialog.appendChild(el('p', 'tg-quiz__dialog-line',
+			format(this.text.answered, [total - blank, total])));
+
+		if (blank > 0) {
+			dialog.appendChild(el('p', 'tg-quiz__dialog-line tg-quiz__dialog-line--warn',
+				format(blank === 1 ? this.text.unansweredOne : this.text.unanswered, [blank])));
+		}
+
+		var flaggedNow = this.flaggedCount();
+
+		if (flaggedNow > 0) {
+			dialog.appendChild(el('p', 'tg-quiz__dialog-line tg-quiz__dialog-line--warn',
+				format(flaggedNow === 1 ? this.text.flaggedOne : this.text.flaggedMany, [flaggedNow])));
+		}
+
+		dialog.appendChild(el('p', 'tg-quiz__dialog-line', this.text.submitFinal));
+
+		var buttons = el('div', 'tg-quiz__dialog-actions');
+		var keep = el('button', 'tg-quiz__button', this.text.keepGoing);
+		var go = el('button', 'tg-quiz__button tg-quiz__button--submit-now', this.text.submit);
+
+		keep.type = 'button';
+		go.type = 'button';
+		keep.autofocus = true;
+
+		keep.addEventListener('click', function () {
+			dialog.close();
+		});
+
+		go.addEventListener('click', function () {
+			dialog.close();
+			onConfirm();
+		});
+
+		// Escape and the backdrop-less close both end here; the dialog is
+		// removed so a second open does not stack a second copy.
+		dialog.addEventListener('close', function () {
+			if (dialog.parentNode) {
+				dialog.parentNode.removeChild(dialog);
+			}
+		});
+
+		buttons.appendChild(keep);
+		buttons.appendChild(go);
+		dialog.appendChild(buttons);
+		self.root.appendChild(dialog);
+		dialog.showModal();
+		keep.focus();
 	};
 
 	/**
@@ -1142,6 +1838,19 @@
 		// graded.
 		this.settleSaves()
 			.then(function () {
+				// An answer that still has not reached the server would be
+				// marked as blank, and the student would never know. Hold the
+				// paper back and say so. NOT when the clock has run out: the
+				// server will refuse anything late anyway, so submitting is
+				// then the only thing that still helps.
+				if (!automatic && self.unsaved().length) {
+					var held = new Error(self.text.unsaved);
+
+					held.unsaved = true;
+
+					throw held;
+				}
+
 				return self.request('POST', '/attempts/' + self.paper.attempt_id + '/submit');
 			})
 			.then(function (result) {
@@ -1152,6 +1861,22 @@
 				// Released, so the retry below is a retry and not a no-op.
 				self.submitting = false;
 
+				if (error && error.unsaved) {
+					self.draw();
+
+					var warning = el('div', 'tg-quiz__notice', self.text.unsaved);
+
+					warning.setAttribute('role', 'alert');
+					self.root.insertBefore(warning, self.root.firstChild);
+					warning.scrollIntoView({ block: 'center' });
+
+					self.unsaved().forEach(function (id) {
+						self.scheduleRetry(id);
+					});
+
+					return;
+				}
+
 				self.fail(error, function () {
 					self.submit(automatic);
 				});
@@ -1160,6 +1885,7 @@
 
 	Player.prototype.showResult = function () {
 		this.clear();
+		document.body.classList.remove('tg-quiz-focus');
 
 		var box = el('div', 'tg-quiz__result tg-quiz__result--' + (this.result.passed ? 'pass' : 'fail'));
 
@@ -1170,14 +1896,26 @@
 			this.result.max_score
 		])));
 
+		if (this.config.passingPercent !== null && this.config.passingPercent !== undefined) {
+			box.appendChild(el('p', 'tg-quiz__passmark',
+				format(this.text.passMarkWas, [this.config.passingPercent + '%'])));
+		}
+
 		var counts = el('ul', 'tg-quiz__counts');
 
-		counts.appendChild(el('li', 'tg-quiz__count tg-quiz__count--correct',
-			this.text.correct + ': ' + this.result.correct));
-		counts.appendChild(el('li', 'tg-quiz__count tg-quiz__count--wrong',
-			this.text.wrong + ': ' + this.result.wrong));
-		counts.appendChild(el('li', 'tg-quiz__count tg-quiz__count--blank',
-			this.text.blank + ': ' + this.result.unanswered));
+		// A tile each: the number large, its label beneath. The label is real
+		// text, so the colour is never the only signal.
+		[
+			['correct', this.text.correct, this.result.correct],
+			['wrong', this.text.wrong, this.result.wrong],
+			['blank', this.text.blank, this.result.unanswered]
+		].forEach(function (row) {
+			var tile = el('li', 'tg-quiz__count tg-quiz__count--' + row[0]);
+
+			tile.appendChild(el('strong', 'tg-quiz__count-value', String(row[2])));
+			tile.appendChild(el('span', 'tg-quiz__count-label', row[1]));
+			counts.appendChild(tile);
+		});
 
 		box.appendChild(counts);
 
@@ -1194,8 +1932,57 @@
 			self.showReview();
 		});
 
-		box.appendChild(review);
+		var actions = el('div', 'tg-quiz__actions');
+
+		actions.appendChild(review);
+
+		// Where to go from here. The quiz page has no navigation of its own, so
+		// without these the result is a dead end.
+		this.resultLinks(actions);
+
+		box.appendChild(actions);
 		this.root.appendChild(box);
+		this.reveal();
+	};
+
+	/**
+	 * Next step, back to the course, and - while an attempt is left - a retake.
+	 *
+	 * A retake is a page reload rather than a redraw: the server then decides
+	 * what the student is offered (the intro, or "no attempts left") from the
+	 * same availability check the Start button uses, so this file never has to
+	 * work out whether there is an attempt left to take.
+	 */
+	Player.prototype.resultLinks = function (actions) {
+		var nav = this.config.nav || {};
+		var max = this.config.attemptsMax;
+		var canRetake = !max || Number(this.config.attemptsUsed) + 1 < Number(max);
+
+		if (nav.next) {
+			var next = el('a', 'tg-quiz__button tg-quiz__button--next-step');
+
+			next.href = nav.next.url;
+			next.appendChild(el('span', 'tg-quiz__link-label', nav.next.label));
+			next.appendChild(el('span', 'tg-quiz__link-title', nav.next.title));
+			actions.appendChild(next);
+		}
+
+		if (canRetake) {
+			var again = el('button', 'tg-quiz__button tg-quiz__button--retake', this.text.retake);
+
+			again.type = 'button';
+			again.addEventListener('click', function () {
+				window.location.reload();
+			});
+			actions.appendChild(again);
+		}
+
+		if (nav.course) {
+			var back = el('a', 'tg-quiz__button tg-quiz__button--course', this.text.backToCourse);
+
+			back.href = nav.course.url;
+			actions.appendChild(back);
+		}
 	};
 
 	// -----------------------------------------------------------------
@@ -1234,14 +2021,178 @@
 			review.max_score
 		])));
 
+		var sections = this.sectionBreakdown(review);
+
+		if (sections) {
+			box.appendChild(sections);
+		}
+
 		var list = el('ol', 'tg-quiz__questions tg-quiz__questions--review');
 
 		for (var i = 0; i < review.questions.length; i++) {
-			list.appendChild(this.reviewQuestion(review.questions[i], i + 1, review.questions.length));
+			var row = this.reviewQuestion(review.questions[i], i + 1, review.questions.length);
+
+			row.setAttribute('data-question', review.questions[i].id);
+			list.appendChild(row);
+		}
+
+		var filters = this.reviewFilters(list);
+
+		if (filters) {
+			box.appendChild(filters);
 		}
 
 		box.appendChild(list);
 		this.root.appendChild(box);
+		this.reveal();
+	};
+
+	function plainNumber(value) {
+		return String(Math.round(Number(value) * 100) / 100);
+	}
+
+	/**
+	 * Score by section - only where this page still holds the paper that was
+	 * just sat (the review itself does not carry sections), which is the case
+	 * straight after submitting. Absent for an unsectioned quiz.
+	 */
+	Player.prototype.sectionBreakdown = function (review) {
+		var paper = this.paper;
+
+		if (!paper || paper.attempt_id !== review.attempt_id || !this.sectionTitles()) {
+			return null;
+		}
+
+		var sectionOf = {};
+		var totals = {};
+
+		paper.questions.forEach(function (q) {
+			sectionOf[q.id] = q.section_id;
+		});
+
+		review.questions.forEach(function (q) {
+			var id = sectionOf[q.id];
+
+			if (id === undefined) {
+				return;
+			}
+
+			totals[id] = totals[id] || { got: 0, max: 0 };
+			totals[id].got += Number(q.points_awarded) || 0;
+			totals[id].max += Number(q.points) || 0;
+		});
+
+		var box = el('div', 'tg-quiz__sections');
+		var list = el('ul', 'tg-quiz__sections-list');
+
+		box.appendChild(el('h3', 'tg-quiz__sections-title', this.text.bySection));
+
+		paper.sections.forEach(function (section) {
+			var t = totals[section.id];
+
+			if (!t || t.max <= 0) {
+				return;
+			}
+
+			var pct = Math.max(0, Math.min(100, Math.round(t.got / t.max * 100)));
+			var row = el('li', 'tg-quiz__section-row');
+			var bar = el('span', 'tg-quiz__section-bar');
+			var fill = el('span', 'tg-quiz__section-fill');
+
+			fill.style.width = pct + '%';
+			bar.appendChild(fill);
+
+			row.appendChild(el('span', 'tg-quiz__section-name', section.title));
+			row.appendChild(bar);
+			row.appendChild(el('span', 'tg-quiz__section-score',
+				plainNumber(t.got) + ' / ' + plainNumber(t.max) + ' (' + pct + '%)'));
+			list.appendChild(row);
+		});
+
+		if (!list.childNodes.length) {
+			return null;
+		}
+
+		box.appendChild(list);
+
+		return box;
+	};
+
+	/**
+	 * All / Wrong / Not answered / Flagged, over the review list. Questions are
+	 * hidden, not removed, so the numbering and the report forms stay put.
+	 * Nothing is drawn when there is nothing to filter by.
+	 */
+	Player.prototype.reviewFilters = function (list) {
+		var self = this;
+		var rows = list.children;
+		var counts = { all: rows.length, wrong: 0, blank: 0, flagged: 0 };
+
+		for (var i = 0; i < rows.length; i++) {
+			var verdict = (/tg-quiz__question--(\w+)/.exec(rows[i].className) || [])[1] || '';
+
+			rows[i].setAttribute('data-verdict', verdict);
+
+			if (verdict === 'wrong') {
+				counts.wrong++;
+			} else if (verdict === 'blank') {
+				counts.blank++;
+			}
+
+			if (self.flagged[rows[i].getAttribute('data-question')]) {
+				counts.flagged++;
+				rows[i].setAttribute('data-flagged', '1');
+			}
+		}
+
+		if (counts.wrong + counts.blank + counts.flagged === 0) {
+			return null;
+		}
+
+		var bar = el('div', 'tg-quiz__filters');
+
+		bar.setAttribute('role', 'group');
+		bar.setAttribute('aria-label', this.text.filterLabel);
+
+		var defs = [
+			['all', this.text.filterAll],
+			['wrong', this.text.wrong],
+			['blank', this.text.blank],
+			['flagged', this.text.flagged]
+		];
+
+		function apply(which, pressedButton) {
+			for (var r = 0; r < rows.length; r++) {
+				var show = which === 'all'
+					|| (which === 'flagged' ? rows[r].getAttribute('data-flagged') === '1' : rows[r].getAttribute('data-verdict') === which);
+
+				rows[r].hidden = !show;
+			}
+
+			var all = bar.querySelectorAll('button');
+
+			for (var b = 0; b < all.length; b++) {
+				all[b].setAttribute('aria-pressed', all[b] === pressedButton ? 'true' : 'false');
+			}
+		}
+
+		defs.forEach(function (def) {
+			if (def[0] === 'flagged' && counts.flagged === 0) {
+				return;
+			}
+
+			var b = el('button', 'tg-quiz__filter', def[1] + ' (' + counts[def[0]] + ')');
+
+			b.type = 'button';
+			b.setAttribute('aria-pressed', def[0] === 'all' ? 'true' : 'false');
+			b.disabled = counts[def[0]] === 0;
+			b.addEventListener('click', function () {
+				apply(def[0], b);
+			});
+			bar.appendChild(b);
+		});
+
+		return bar;
 	};
 
 	Player.prototype.reviewQuestion = function (question, number, total) {
@@ -1261,7 +2212,7 @@
 		// What this question actually contributed, negative included. Read from
 		// the attempt rather than recomputed here, so the review cannot
 		// disagree with the mark the student was given.
-		head.appendChild(el('span', 'tg-quiz__awarded', question.points_awarded));
+		head.appendChild(el('span', 'tg-quiz__awarded', question.points_awarded + ' / ' + question.points));
 
 		item.appendChild(head);
 

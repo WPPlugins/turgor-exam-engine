@@ -8,6 +8,7 @@ if (! defined('ABSPATH')) {
 }
 
 use Turgor\LMS\Access\CourseAccess;
+use Turgor\LMS\Assets;
 use Turgor\LMS\Read\LessonSampleReader;
 use Turgor\LMS\Read\ProgressReader;
 use Turgor\LMS\Read\QuizReader;
@@ -66,6 +67,12 @@ final class CourseContent
 {
     /** The student the syllabus being built is for (0 for a visitor). */
     private static int $viewer = 0;
+
+    /** The step whose own page this syllabus is on, or 0 (a course page, a shortcode). */
+    private static int $current = 0;
+
+    /** The first lesson the viewer has not finished, or 0. */
+    private static int $nextUp = 0;
 
     /** @var array<int, bool> Courses whose syllabus has been built this request. */
     private static array $renderedFor = [];
@@ -133,10 +140,25 @@ final class CourseContent
         }
 
         self::$viewer = $userId;
+        self::$current = self::currentStep();
+        self::$nextUp  = 0;
 
         $topics    = StructureReader::topics($lessonIds);
         $completed = ProgressReader::completedSteps($userId, $courseId);
         $hasAccess = CourseAccess::userHasAccess($userId, $courseId);
+
+        // "Up next" is the same lesson the progress card's Continue button
+        // opens: the first one not yet finished. Only for somebody who can
+        // open it - a visitor or a locked student has no next step to be
+        // pointed at.
+        if ($userId > 0 && $hasAccess) {
+            foreach ($lessons as $item) {
+                if ($item['type'] === 'lesson' && ! isset($completed[(int) $item['id']])) {
+                    self::$nextUp = (int) $item['id'];
+                    break;
+                }
+            }
+        }
 
         // No point asking which lessons are samples when the whole course is
         // already open - nothing would be locked either way.
@@ -150,9 +172,61 @@ final class CourseContent
             'userId'    => $userId,
         ];
 
-        return '<div class="tg-course-content">'
+        self::enqueueScript();
+
+        return '<div class="tg-course-content" data-layout="' . esc_attr(self::layout()) . '">'
             . self::renderNodes(SyllabusTree::nest($lessons), $context)
             . '</div>';
+    }
+
+    /**
+     * How the syllabus is laid out: `tiles` (a card per lesson, with its
+     * topics and quizzes attached inside it) or `list` (the plain rows this
+     * page had before). Tiles is the default; the markup is the same either
+     * way, so the choice is only a stylesheet switch.
+     *
+     * An add-on can choose by filtering `turgee_lms_syllabus_layout`.
+     */
+    public static function layout(): string
+    {
+        /**
+         * Filters the syllabus layout.
+         *
+         * @param string $layout 'tiles' or 'list'.
+         */
+        $layout = apply_filters('turgee_lms_syllabus_layout', 'tiles');
+
+        return $layout === 'list' ? 'list' : 'tiles';
+    }
+
+    /**
+     * One lesson, topic or quiz as a tile: the step itself and whatever hangs
+     * off it, in a box of their own. In the list layout the box has no
+     * styling, so this wrapper changes nothing there.
+     */
+    public static function tile(string $stepsHtml): string
+    {
+        return '<li class="tg-course-content__tile"><ul class="tg-course-content__unit">' . $stepsHtml . '</ul></li>';
+    }
+
+    /**
+     * The "Collapse all / Expand all" button's script. Added by script, so the
+     * syllabus is whole without it.
+     */
+    private static function enqueueScript(): void
+    {
+        wp_enqueue_script(
+            'turgee-syllabus',
+            Assets::url() . 'syllabus.js',
+            [],
+            Assets::version('syllabus.js'),
+            ['in_footer' => true, 'strategy' => 'defer']
+        );
+
+        wp_localize_script('turgee-syllabus', 'turgeeSyllabus', [
+            'collapse' => __('Collapse all', 'turgor-exam-engine'),
+            'expand'   => __('Expand all', 'turgor-exam-engine'),
+        ]);
     }
 
     /**
@@ -186,7 +260,7 @@ final class CourseContent
                     ? '<span class="tg-course-content__kind">' . esc_html__('Topic', 'turgor-exam-engine') . '</span>'
                     : '',
                 esc_html((string) $node['title']),
-                self::count($node['items']),
+                self::count($node['items'], $context),
                 self::renderNodes($node['items'], $context)
             );
         }
@@ -203,12 +277,15 @@ final class CourseContent
      *
      * @param list<array<string, mixed>> $nodes
      */
-    private static function count(array $nodes): string
+    private static function count(array $nodes, array $context = []): string
     {
-        $lessons = 0;
-        $quizzes = 0;
+        $lessons  = 0;
+        $finished = 0;
+        $quizzes  = 0;
 
-        $walk = static function (array $nodes) use (&$walk, &$lessons, &$quizzes): void {
+        $completed = (array) ($context['completed'] ?? []);
+
+        $walk = static function (array $nodes) use (&$walk, &$lessons, &$finished, &$quizzes, $completed): void {
             foreach ($nodes as $node) {
                 if ($node['kind'] !== 'item') {
                     $walk($node['items']);
@@ -216,6 +293,10 @@ final class CourseContent
                     $quizzes++;
                 } else {
                     $lessons++;
+
+                    if (isset($completed[(int) $node['id']])) {
+                        $finished++;
+                    }
                 }
             }
         };
@@ -224,7 +305,17 @@ final class CourseContent
 
         $parts = [];
 
-        if ($lessons > 0) {
+        if ($lessons > 0 && $finished > 0) {
+            // How far through THIS section, once a student has started it. Only
+            // then: "0 of 5 done" on every section of a course nobody has
+            // opened is noise, and a visitor has no progress to show.
+            /* translators: 1: lessons finished in this section, 2: lessons in it */
+            $parts[] = sprintf(
+                _n('%1$d of %2$d lesson done', '%1$d of %2$d lessons done', $lessons, 'turgor-exam-engine'),
+                $finished,
+                $lessons
+            );
+        } elseif ($lessons > 0) {
             /* translators: %d: number of lessons */
             $parts[] = sprintf(_n('%d lesson', '%d lessons', $lessons, 'turgor-exam-engine'), $lessons);
         }
@@ -258,7 +349,7 @@ final class CourseContent
         if ($item['type'] === 'quiz') {
             $isLocked = ! $hasAccess && ! CourseAccess::userCanReadStep($userId, $id);
 
-            return self::step($id, (string) $item['title'], 'quiz', $context['completed'], $isLocked, false);
+            return self::tile(self::step($id, (string) $item['title'], 'quiz', $context['completed'], $isLocked, false));
         }
 
         $sample = $context['samples'][$id] ?? null;
@@ -276,7 +367,7 @@ final class CourseContent
             $html .= '<li class="tg-course-content__children"><ul>' . $children . '</ul></li>';
         }
 
-        return $html;
+        return self::tile($html);
     }
 
     /**
@@ -350,14 +441,25 @@ final class CourseContent
         $isComplete = isset($completed[$stepId])
             || ($type === 'quiz' && CompletionRules::hasPassedQuizPost(self::$viewer, $stepId));
 
+        // WHERE THE STUDENT IS, in words and in aria-current - a long syllabus
+        // beside a lesson is no use if you cannot find your own place in it.
+        $isCurrent = self::$current > 0 && $stepId === self::$current;
+        $isNext    = ! $isCurrent && ! $isComplete && self::$nextUp > 0 && $stepId === self::$nextUp;
+
         return sprintf(
-            '<li class="tg-course-content__step tg-course-content__step--%s%s%s">'
-            . '<a href="%s">%s</a>%s</li>',
+            '<li class="tg-course-content__step tg-course-content__step--%s%s%s%s%s">'
+            . '<a href="%s"%s>%s</a>%s%s</li>',
             esc_attr($type),
             $isComplete ? ' is-complete' : '',
             ! $isComplete && $isLocked ? ' is-locked' : '',
+            $isCurrent ? ' is-current' : '',
+            $isNext ? ' is-next' : '',
             esc_url((string) get_permalink($stepId)),
+            $isCurrent ? ' aria-current="page"' : '',
             esc_html($title),
+            $isCurrent
+                ? '<span class="tg-course-content__here">' . esc_html__('You are here', 'turgor-exam-engine') . '</span>'
+                : ($isNext ? '<span class="tg-course-content__next">' . esc_html__('Up next', 'turgor-exam-engine') . '</span>' : ''),
 
             // A marker with text in it, not a bare tick or a bare padlock. A
             // coloured dot - or an icon alone - is invisible to a screen
@@ -368,6 +470,18 @@ final class CourseContent
             // reading as locked.
             self::marker($isComplete, $isLocked, $isPreview)
         );
+    }
+
+    /**
+     * The step whose own page is being rendered, if this syllabus is on one.
+     */
+    private static function currentStep(): int
+    {
+        if (! function_exists('is_singular') || ! is_singular()) {
+            return 0;
+        }
+
+        return (int) get_queried_object_id();
     }
 
     private static function marker(bool $isComplete, bool $isLocked, bool $isPreview): string

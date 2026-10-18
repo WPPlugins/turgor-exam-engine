@@ -4,7 +4,7 @@ Tags: exam, mock test, quiz, lms, negative marking
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.4.0
+Stable tag: 0.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -68,7 +68,7 @@ Course access rules (open, free enrollment, restricted) are included free. Selli
 
 = Where do I report a bug or ask for help? =
 
-https://turgorlabs.com/documentation/
+https://turgorlabs.com/documentation/complete-guide/
 
 = Which shortcodes are there? =
 
@@ -78,6 +78,9 @@ https://turgorlabs.com/documentation/
 * `[turgee_course_content course_id="123"]` - a course's lesson and quiz list.
 * `[turgee_breadcrumbs]` - Course > Lesson > Topic > Quiz trail on any of those pages.
 * `[turgee_login]` - a sign-in form, with lost-password and reset-password screens.
+* `[turgee_login]` also offers student sign-up, and Sign in links open a popup.
+* `[turgee_login_button]` - a Sign in (or Create account) button that opens the popup. Options: `label`, `view="login|signup"`, `class`, `redirect`. A menu item or link to `#turgor-login` or `#turgor-signup` opens the popup too (needs JavaScript and the popup on).
+* Sign-in, sign-up and password-reset attempts are limited per visitor IP address (10 attempts in 15 minutes), so many people behind one shared address (a school lab) can hit the limit; the `turgee_auth_rate_limit` filter raises it.
 * `[turgee_profile]` - the signed-in student's profile: quiz stats, activity, their courses with progress, and scores over time.
 * `[turgee_if_logged_in]...[/turgee_if_logged_in]` and `[turgee_if_logged_out]...[/turgee_if_logged_out]` - show the enclosed content only to signed-in or signed-out visitors.
 * `[turgee_courses]` - a grid of your published courses, with lesson count, whether each is free, and the student's own progress. Options: `limit="12"`, `orderby="menu_order|title|date"`, `order="ASC|DESC"`. With Turgor Exam Engine Pro, this becomes the Pro storefront (bundles and prices).
@@ -109,6 +112,12 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 3. The LearnDash migration screen.
 
 == Changelog ==
+
+= 0.5.0 =
+* New: **tile layout** for the course page and lessons, a **brand colour** setting, and a clearer quiz player (palette, flags, in-page submit dialog, retry on failed saves).
+* New: lesson video hooks that Turgor Exam Engine Pro's Video add-on uses for captions and resume.
+* Changed: the plugin now states the oldest Turgor Exam Engine Pro it works with and ignores an older one.
+* Changed: the Documentation link opens the complete guide.
 
 = 0.4.0 =
 * New: four more question types - **sorting** (put items in order), **matching** (pair each item with its match), **rating scale** (each point earns its own score) and **essay** (marked by a teacher). All eight question types can now be written and taken.
@@ -228,6 +237,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 0.5.0 =
+Adds tile layouts, a brand colour setting and quiz player improvements, and pairs this plugin with Turgor Exam Engine Pro 0.3.23 or later. Safe to update.
 
 = 0.4.0 =
 Adds sorting, matching, rating-scale and essay questions, a Questions screen, a Results screen with essay marking, and quiz sections. Safe to update in place; two database columns are added on update.

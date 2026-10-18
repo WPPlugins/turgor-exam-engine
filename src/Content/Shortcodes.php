@@ -8,6 +8,7 @@ if (! defined('ABSPATH')) {
 }
 
 use Turgor\LMS\Assets;
+use Turgor\LMS\Auth\AuthAssets;
 use Turgor\LMS\Render\Breadcrumbs;
 use Turgor\LMS\Render\CourseContent;
 use Turgor\LMS\Render\CourseList;
@@ -298,6 +299,7 @@ final class Shortcodes
     public static function frontEndLogin(): string
     {
         self::enqueue('login.css');
+        AuthAssets::enqueuePasswordToggle();
 
         return FrontEndLogin::html();
     }

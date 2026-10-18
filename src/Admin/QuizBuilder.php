@@ -13,7 +13,6 @@ use Turgor\LMS\Content\Types;
 use Turgor\LMS\Read\PaperReader;
 use Turgor\LMS\Read\QuestionSearch;
 use Turgor\LMS\Render\Kses;
-use Turgor\LMS\Render\ProUpsell;
 use Turgor\LMS\Score\QuestionTypes;
 use Turgor\LMS\Write\QuestionWriter;
 use Turgor\LMS\Write\QuizSettings;
@@ -415,9 +414,9 @@ final class QuizBuilder
      * The paper's sections: Reasoning, Quantitative Aptitude and so on.
      *
      * Students see each section's title as a heading over its questions.
-     * A section time limit is Exam Mode's (Pro); the standard player times
-     * the whole quiz, and the screen says so rather than offering a box that
-     * looks like it does something on its own.
+     * The standard player times the whole quiz, and Exam Mode (Pro) times its
+     * own topics, so there is no per-section time box here - only a pointer
+     * to Exam Mode for papers that need one.
      *
      * @param list<array{id:int, title:string, position:int, time_limit:?int}> $sections
      */
@@ -429,15 +428,14 @@ final class QuizBuilder
             esc_html__('Split the paper into parts, such as Reasoning and Quantitative Aptitude. Students see each title as a heading over its questions, and each question below has a box to choose its section. A new section can be chosen for questions once the quiz is updated.', 'turgor-exam-engine')
         );
 
-        // Only Exam Mode (Pro) times a section. Without Pro the column is
-        // left out and each section's limit is posted back hidden, so saving
-        // the quiz never clears a limit Pro will read once installed.
-        $timed = ProUpsell::proActive();
-
+        // No time-limit column. Nothing reads a section's time_limit: the
+        // standard player times the whole paper, and Exam Mode (Pro) takes
+        // its section timers from each topic's Minutes on the exam's own
+        // screen. A stored value is still posted back hidden so saving the
+        // quiz never clears it.
         echo '<input type="hidden" name="turgee_quiz_sections_posted" value="1">';
         echo '<table class="tg-quiz-sections__table"><thead><tr><th>'
             . esc_html__('Title', 'turgor-exam-engine') . '</th>'
-            . ($timed ? '<th>' . esc_html__('Section time limit (minutes)', 'turgor-exam-engine') . '</th>' : '')
             . '<th>' . esc_html__('Remove', 'turgor-exam-engine') . '</th></tr></thead><tbody>';
 
         $rows   = $sections;
@@ -447,9 +445,7 @@ final class QuizBuilder
             printf(
                 '<tr><td><input type="hidden" name="turgee_quiz_sections[%1$d][id]" value="%2$d">'
                 . '<input type="text" class="regular-text" name="turgee_quiz_sections[%1$d][title]" value="%3$s" placeholder="%4$s">'
-                . ($timed
-                    ? '</td><td><input type="number" class="small-text" min="0" step="any" name="turgee_quiz_sections[%1$d][time_limit_minutes]" value="%5$s"></td>'
-                    : '<input type="hidden" name="turgee_quiz_sections[%1$d][time_limit_minutes]" value="%5$s"></td>')
+                . '<input type="hidden" name="turgee_quiz_sections[%1$d][time_limit_minutes]" value="%5$s"></td>'
                 . '<td>%6$s</td></tr>',
                 (int) $index,
                 (int) $section['id'],
@@ -470,9 +466,7 @@ final class QuizBuilder
 
         printf(
             '<p class="description">%s</p></fieldset>',
-            $timed
-                ? esc_html__('Section time limits are used by Exam Mode in Turgor Exam Engine Pro. The standard quiz player uses the quiz\'s own time limit for the whole paper. Removing a section keeps its questions, in the first section left.', 'turgor-exam-engine')
-                : esc_html__('Removing a section keeps its questions, in the first section left.', 'turgor-exam-engine')
+            esc_html__('Removing a section keeps its questions, in the first section left. The whole paper is timed by the quiz\'s own time limit; for a timer per section, use Exam Mode in Turgor Exam Engine Pro.', 'turgor-exam-engine')
         );
     }
 

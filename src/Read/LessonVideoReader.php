@@ -82,7 +82,7 @@ final class LessonVideoReader
                 continue;
             }
 
-            $videos[] = [
+            $video = [
                 'n'        => $stored['position'],
                 'title'    => $stored['title'],
                 'url'      => $url,
@@ -90,6 +90,11 @@ final class LessonVideoReader
                 'duration' => $stored['duration'],
                 'chapters' => $stored['chapters'],
             ];
+
+            // An add-on may add keys (Pro adds `captions`); the ones above
+            // are the app's contract and stay as they are.
+            $filtered = apply_filters('turgee_lesson_video_student', $video, $stepId);
+            $videos[] = is_array($filtered) ? $video + $filtered : $video;
         }
 
         return $videos;

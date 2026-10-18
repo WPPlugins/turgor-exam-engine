@@ -609,7 +609,8 @@ final class Menu
             ['[turgee_course_progress course_id="123"]', __('A course\'s progress bar for the signed-in student.', 'turgor-exam-engine')],
             ['[turgee_course_content course_id="123"]', __('A course\'s lessons and quizzes, with what is done and what is locked.', 'turgor-exam-engine')],
             ['[turgee_breadcrumbs]', __('Course > Lesson > Topic > Quiz trail on those pages.', 'turgor-exam-engine')],
-            ['[turgee_login]', __('A sign-in form with lost-password and reset-password screens.', 'turgor-exam-engine')],
+            ['[turgee_login]', __('Sign-in, sign-up, lost-password and reset-password screens.', 'turgor-exam-engine')],
+            ['[turgee_login_button]', __('A Sign in / Create account button that opens the sign-in popup.', 'turgor-exam-engine')],
             ['[turgee_profile]', __('The signed-in student\'s profile: quiz stats, activity, their courses with progress, and scores over time.', 'turgor-exam-engine')],
             ['[turgee_if_logged_in]...[/turgee_if_logged_in]', __('Shows what is inside only to signed-in visitors.', 'turgor-exam-engine')],
             ['[turgee_if_logged_out]...[/turgee_if_logged_out]', __('Shows what is inside only to signed-out visitors.', 'turgor-exam-engine')],
@@ -1371,7 +1372,7 @@ final class Menu
      */
     public static function docsUrl(string $page = ''): string
     {
-        $url = (string) apply_filters('turgee_lms_docs_url', 'https://turgorlabs.com/documentation/');
+        $url = (string) apply_filters('turgee_lms_docs_url', 'https://turgorlabs.com/documentation/complete-guide/');
 
         if ($url !== '' && $page !== '') {
             $url = trailingslashit($url) . $page . '/';

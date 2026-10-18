@@ -259,3 +259,48 @@
 	padding-top: 0.85em;
 	border-top: 1px solid var(--tg-tile-line);
 }
+
+/* Preview of the brand colour, drawn with the same variables the front end reads. */
+.tg-settings__brand-preview {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	margin-top: 12px;
+	padding: 12px;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	background: #fff;
+}
+
+.tg-settings__brand-button {
+	padding: 8px 16px;
+	border-radius: 8px;
+	background: var(--tg-brand);
+	color: var(--tg-brand-contrast);
+	font-weight: 700;
+}
+
+.tg-settings__brand-bar {
+	flex: 1 1 120px;
+	height: 8px;
+	border-radius: 999px;
+	background: #e0e0e0;
+	overflow: hidden;
+}
+
+.tg-settings__brand-bar span {
+	display: block;
+	width: 60%;
+	height: 100%;
+	background: var(--tg-brand);
+}
+
+.tg-settings__brand-chip {
+	padding: 2px 10px;
+	border-radius: 999px;
+	color: var(--tg-brand);
+	background: color-mix(in srgb, var(--tg-brand) 14%, transparent);
+	font-size: 12px;
+	font-weight: 600;
+}

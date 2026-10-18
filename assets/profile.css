@@ -136,7 +136,7 @@
 
 .tg-profile__dist-row {
     display: grid;
-    grid-template-columns: 5.5rem 1fr 2rem;
+    grid-template-columns: 7rem 1fr 2rem;
     align-items: center;
     gap: 0.75rem;
     padding: 0.3rem 0;
@@ -286,4 +286,118 @@
     padding: 1.5rem;
     border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
     border-radius: 8px;
+}
+
+.tg-profile__my-courses {
+    margin: 1.5rem 0;
+}
+
+/* ---------------------------------------------------------------
+   Accent layer
+   ---------------------------------------------------------------
+   One accent colour, taken from the theme where it declares one.
+   Resolution order:
+     1. --tg-brand, set by a site owner on :root (or any ancestor)
+     2. the theme's --wp--preset--color--primary
+     3. a neutral blue
+   To go back to the plain, colour-free look this stylesheet used to have,
+   set  --tg-accent: currentColor;  on :root. :where() keeps every rule here
+   at zero specificity so a theme or Customizer rule always wins. */
+
+:where(.tg-course-page, .tg-catalog, .tg-step-chrome, .tg-step-sticky, .tg-quiz, .tg-profile, .tg-locked) {
+    --tg-accent: var(--tg-brand, var(--wp--preset--color--primary, #2563eb));
+    --tg-on-accent: var(--tg-brand-contrast, #fff);
+    --tg-ok: #1e8e3e;
+    --tg-danger: #b3261e;
+    --tg-radius: 10px;
+    /* An add-on can set --tg-font; unset, the theme's own font is kept. */
+    font-family: var(--tg-font, inherit);
+    /* For TEXT: pulled toward the theme's own text colour, so it keeps its
+       contrast on a light theme and a dark one without detecting either. */
+    --tg-accent-text: color-mix(in srgb, var(--tg-accent) 70%, currentColor);
+    --tg-ok-text: color-mix(in srgb, var(--tg-ok) 65%, currentColor);
+    --tg-danger-text: color-mix(in srgb, var(--tg-danger) 65%, currentColor);
+}
+
+
+/* Numbers, progress and the activity grid */
+
+.tg-profile__stat {
+    border-radius: var(--tg-radius);
+}
+
+.tg-profile__stat dd {
+    color: var(--tg-accent-text);
+}
+
+.tg-profile__streak--active .tg-profile__streak-value {
+    color: var(--tg-accent-text);
+}
+
+.tg-profile__bar span,
+.tg-profile__dist-fill {
+    background: var(--tg-accent);
+}
+
+.tg-profile__heat-day[data-level="1"] { background: color-mix(in srgb, var(--tg-accent) 30%, transparent); }
+.tg-profile__heat-day[data-level="2"] { background: color-mix(in srgb, var(--tg-accent) 60%, transparent); }
+.tg-profile__heat-day[data-level="3"] { background: var(--tg-accent); }
+
+.tg-profile__course-title:focus-visible {
+    outline: 2px solid var(--tg-accent);
+    outline-offset: 2px;
+}
+
+/* Recent quizzes */
+
+.tg-profile__history {
+    margin: 1.5rem 0;
+}
+
+.tg-profile__attempts {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.tg-profile__attempt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.9rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.tg-profile__attempt-title {
+    flex: 1 1 14rem;
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.tg-profile__attempt-score {
+    font-variant-numeric: tabular-nums;
+}
+
+.tg-profile__attempt-verdict {
+    padding: 0.05em 0.6em;
+    border-radius: 999px;
+    font-size: 0.8em;
+    font-weight: 700;
+}
+
+.tg-profile__attempt-verdict--pass {
+    color: var(--tg-ok-text);
+    background: color-mix(in srgb, var(--tg-ok) 14%, transparent);
+}
+
+.tg-profile__attempt-verdict--fail {
+    color: var(--tg-danger-text);
+    background: color-mix(in srgb, var(--tg-danger) 12%, transparent);
+}
+
+.tg-profile__attempt-date {
+    font-size: 0.85em;
+    opacity: 0.7;
 }

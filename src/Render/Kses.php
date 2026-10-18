@@ -74,6 +74,7 @@ final class Kses
             // already has <video> and <source>; these are what it lacks.
             'video'    => ['controls', 'preload', 'playsinline', 'poster', 'controlslist'],
             'source'   => ['src', 'type'],
+            'track'    => ['kind', 'src', 'srclang', 'label', 'default'],
             'iframe'   => ['src', 'width', 'height', 'frameborder', 'allow', 'allowfullscreen', 'loading', 'referrerpolicy', 'sandbox'],
         ];
 
