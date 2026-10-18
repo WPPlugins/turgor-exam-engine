@@ -4,7 +4,7 @@ Tags: exam, mock test, quiz, lms, negative marking
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.5.0
+Stable tag: 0.5.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -112,6 +112,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 3. The LearnDash migration screen.
 
 == Changelog ==
+
+= 0.5.1 =
+* Fixed: a direct-access guard on one REST handler file.
 
 = 0.5.0 =
 * New: **tile layout** for the course page and lessons, a **brand colour** setting, and a clearer quiz player (palette, flags, in-page submit dialog, retry on failed saves).
@@ -237,6 +240,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 0.5.1 =
+Small hardening fix on top of 0.5.0. Safe to update.
 
 = 0.5.0 =
 Adds tile layouts, a brand colour setting and quiz player improvements, and pairs this plugin with Turgor Exam Engine Pro 0.3.23 or later. Safe to update.

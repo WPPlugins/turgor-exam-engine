@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 namespace Turgor\LMS\Api\Handlers;
 
+if (! defined('ABSPATH')) {
+    exit;
+}
+
 use Turgor\LMS\Access\CourseAccess;
 use Turgor\LMS\Content\Types;
 use WP_Error;
@@ -11,7 +15,7 @@ use WP_REST_Request;
 use WP_REST_Response;
 
 /**
- * GET lb/v1/resolve-link?url={url} - which course or lesson a website link
+ * GET turgee/v1/resolve-link?url={url} - which course or lesson a website link
  * points at, so the app can open its own screen for it.
  *
  * WHY THE SERVER AND NOT THE APP

@@ -3,7 +3,7 @@ declare(strict_types=1);
 /**
  * Plugin Name: Turgor Exam Engine
  * Description: Mock tests and exams with negative marking, timed sections and numeric-range answers, plus the courses around them.
- * Version:     0.5.0
+ * Version:     0.5.1
  * Requires PHP: 8.1
  * Requires at least: 6.7
  * Author:      Turgor Labs
@@ -17,7 +17,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
-define('TURGEE_VERSION', '0.5.0');
+define('TURGEE_VERSION', '0.5.1');
 define('TURGEE_FILE', __FILE__);
 
 // The oldest Turgor Exam Engine Pro this release works with - see
