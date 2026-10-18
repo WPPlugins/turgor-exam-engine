@@ -43,6 +43,7 @@ final class ResetPassword
         // Core's own hook, so a password-policy plugin can refuse the new
         // password here just as it can on wp-login.php.
         $errors = new WP_Error();
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own hook, see above
         do_action('validate_password_reset', $errors, $user);
 
         if ($errors->has_errors()) {

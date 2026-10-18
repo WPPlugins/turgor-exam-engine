@@ -309,8 +309,8 @@ final class CourseContent
             // How far through THIS section, once a student has started it. Only
             // then: "0 of 5 done" on every section of a course nobody has
             // opened is noise, and a visitor has no progress to show.
-            /* translators: 1: lessons finished in this section, 2: lessons in it */
             $parts[] = sprintf(
+                /* translators: 1: lessons finished in this section, 2: lessons in it */
                 _n('%1$d of %2$d lesson done', '%1$d of %2$d lessons done', $lessons, 'turgor-exam-engine'),
                 $finished,
                 $lessons

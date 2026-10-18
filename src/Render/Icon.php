@@ -99,6 +99,7 @@ final class Icon
     {
         $svg = self::load($name);
 
+        // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- encodes this plugin's own bundled SVG as a data: URI for the admin menu icon.
         return $svg === '' ? 'none' : 'data:image/svg+xml;base64,' . base64_encode($svg);
     }
 
@@ -136,6 +137,7 @@ final class Icon
             return self::$cache[$name] = '';
         }
 
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local SVG bundled with this plugin.
         $contents = file_get_contents($real);
 
         return self::$cache[$name] = $contents === false ? '' : $contents;

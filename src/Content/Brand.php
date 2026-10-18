@@ -58,8 +58,13 @@ final class Brand
 
     public static function boot(): void
     {
-        add_action('wp_head', [self::class, 'printStyle'], 30);
+        // Late, so the variables are printed after the plugin's own stylesheets
+        // that are enqueued on the ordinary hooks.
+        add_action('wp_enqueue_scripts', [self::class, 'enqueueStyle'], 999);
     }
+
+    /** Handle of the stylesheet the brand variables are attached to. */
+    public const HANDLE = 'turgee-brand';
 
     /**
      * What the page being served is about, for an add-on that varies the look
@@ -215,7 +220,11 @@ final class Brand
         return $out;
     }
 
-    public static function printStyle(): void
+    /**
+     * Puts the variables in the page head through WordPress's own style
+     * queue: a handle with no file of its own, carrying one inline rule.
+     */
+    public static function enqueueStyle(): void
     {
         $declarations = self::declarations();
 
@@ -223,9 +232,12 @@ final class Brand
             return;
         }
 
+        wp_register_style(self::HANDLE, false, [], defined('TURGEE_VERSION') ? TURGEE_VERSION : false);
+        wp_enqueue_style(self::HANDLE);
+
         // Every part was validated above against a strict character set, so
         // this is output that cannot carry markup or end the rule early.
-        echo '<style id="turgee-brand">:root{' . esc_html($declarations) . '}</style>' . "\n";
+        wp_add_inline_style(self::HANDLE, ':root{' . esc_html($declarations) . '}');
     }
 
     private static function luminance(string $hex): float

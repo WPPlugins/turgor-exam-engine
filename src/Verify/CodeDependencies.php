@@ -300,7 +300,10 @@ final class CodeDependencies
 
             $result['files']++;
 
-            $contents = @file_get_contents((string) $file->getPathname());
+            $filePath = (string) $file->getPathname();
+
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- scanning local plugin files, not a remote URL.
+            $contents = is_readable($filePath) ? file_get_contents($filePath) : false;
 
             if ($contents === false || ! preg_match('/learndash|sfwd|LD_/i', $contents)) {
                 continue;

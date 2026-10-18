@@ -28,7 +28,7 @@ final class AuthPage
 
     public static function handle(): void
     {
-        if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) !== 'POST') {
+        if (strtoupper(sanitize_text_field(wp_unslash((string) ($_SERVER['REQUEST_METHOD'] ?? '')))) !== 'POST') {
             return;
         }
 

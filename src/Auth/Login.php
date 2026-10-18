@@ -102,6 +102,8 @@ final class Login
     {
         wp_set_current_user($user->ID);
         wp_set_auth_cookie($user->ID, $remember);
+        // WordPress core's own hook, fired for the sign-in this performs so other plugins see it.
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
         do_action('wp_login', $user->user_login, $user);
     }
 

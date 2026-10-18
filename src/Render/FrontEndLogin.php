@@ -348,7 +348,10 @@ final class FrontEndLogin
                 AND (post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s)
               ORDER BY ID ASC LIMIT 50",
             $wpdb->posts,
-            ...$patterns
+            $patterns[0],
+            $patterns[1],
+            $patterns[2],
+            $patterns[3]
         ));
 
         foreach ((array) $ids as $id) {

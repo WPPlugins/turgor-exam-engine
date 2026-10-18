@@ -58,7 +58,7 @@ final class LessonVideoTag
         $n = self::number(is_array($atts) ? ($atts['n'] ?? '') : '');
 
         if (self::$forApp) {
-            return self::slot($n);
+            return Kses::html(self::slot($n));
         }
 
         $stepId = (int) get_the_ID();
@@ -119,7 +119,7 @@ final class LessonVideoTag
 
     public static function slot(int $n): string
     {
-        return '<div class="lb-video-slot" data-lb-video="' . $n . '"></div>';
+        return '<div class="lb-video-slot" data-lb-video="' . esc_attr((string) $n) . '"></div>';
     }
 
     /** For tests: forget what earlier renders placed. */

@@ -143,6 +143,7 @@ final class AuthScreens
     public static function capture(string $hook, string $view, string $class, string $returnTo = ''): string
     {
         ob_start();
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- every caller passes one of this plugin's own turgee_ hook names.
         do_action($hook, $view, $returnTo);
         $out = trim((string) ob_get_clean());
 

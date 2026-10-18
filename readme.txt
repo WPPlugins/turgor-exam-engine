@@ -4,7 +4,7 @@ Tags: exam, mock test, quiz, lms, negative marking
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.5.1
+Stable tag: 0.5.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -112,6 +112,18 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 3. The LearnDash migration screen.
 
 == Changelog ==
+
+= 0.5.5 =
+* Fixed: opening the Migration screen no longer logs a PHP deprecation notice under WP_DEBUG.
+
+= 0.5.4 =
+* Changed: clean pass of the official Plugin Check - explicit query arguments and a version on the brand style handle.
+
+= 0.5.3 =
+* Fixed: a request-method check now unslashes and sanitizes its input; escaping and documentation touch-ups found in a code-standards pass.
+
+= 0.5.2 =
+* Changed: the brand colour variables are now added with WordPress's own style queue (`wp_add_inline_style`) instead of a hand-printed style tag.
 
 = 0.5.1 =
 * Fixed: a direct-access guard on one REST handler file.
@@ -240,6 +252,18 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 0.5.5 =
+Removes a debug-log notice on the Migration screen. Safe to update.
+
+= 0.5.4 =
+Plugin Check clean-up. Safe to update.
+
+= 0.5.3 =
+Code-standards clean-up. Safe to update.
+
+= 0.5.2 =
+Small standards fix: the brand colour is added through WordPress's style queue. Safe to update.
 
 = 0.5.1 =
 Small hardening fix on top of 0.5.0. Safe to update.

@@ -94,7 +94,7 @@ final class ImportPage
 
     public static function addPage(): void
     {
-        add_submenu_page(
+        $hook = add_submenu_page(
             self::relevant() ? Menu::SLUG : '',
             __('Migration from LearnDash', 'turgor-exam-engine'),
             __('Migration', 'turgor-exam-engine'),
@@ -102,6 +102,15 @@ final class ImportPage
             self::SLUG,
             [self::class, 'render']
         );
+
+        // A page registered without a menu parent has no title for WordPress
+        // to find, and its admin header then passes null to strip_tags()
+        // (a deprecation notice under WP_DEBUG on PHP 8.1+). Give it one.
+        if (is_string($hook) && $hook !== '') {
+            add_action('load-' . $hook, static function (): void {
+                $GLOBALS['title'] = __('Migration from LearnDash', 'turgor-exam-engine');
+            });
+        }
     }
 
     public static function enqueue(string $hook): void
