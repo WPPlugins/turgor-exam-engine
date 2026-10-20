@@ -7,6 +7,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
+use Turgor\LMS\Read\Passages;
 use Turgor\LMS\Read\QuestionCategories;
 use Turgor\LMS\Render\Kses;
 use Turgor\LMS\Render\ProUpsell;
@@ -55,6 +56,8 @@ final class QuestionForm
             'difficulty'      => '',
             'topic'           => '',
             'subtopic'        => '',
+            'passage'         => '',
+            'passage_text'    => '',
             'text'            => '',
             'template'        => '',
             'title'           => '',
@@ -78,7 +81,7 @@ final class QuestionForm
         $values = self::blank();
 
         foreach (['type', 'points', 'negative_points', 'category', 'difficulty', 'topic', 'subtopic',
-                  'text', 'template', 'title', 'hint', 'explanation', 'text_alt', 'explanation_alt'] as $key) {
+                  'passage', 'passage_text', 'text', 'template', 'title', 'hint', 'explanation', 'text_alt', 'explanation_alt', 'tf_correct'] as $key) {
             if (isset($raw[$key]) && is_scalar($raw[$key])) {
                 $values[$key] = (string) $raw[$key];
             }
@@ -142,6 +145,13 @@ final class QuestionForm
         $values['difficulty']      = (string) ($row->difficulty ?? '');
         $values['topic']           = (string) ($row->topic ?? '');
         $values['subtopic']        = (string) ($row->subtopic ?? '');
+
+        if ($row->passage_id !== null) {
+            $passage = Passages::forIds([(int) $row->passage_id])[(int) $row->passage_id] ?? null;
+
+            $values['passage']      = $passage['title'] ?? '';
+            $values['passage_text'] = $passage['text'] ?? '';
+        }
         $values['text']            = (string) $row->text;
         $values['title']           = (string) $row->title;
         $values['hint']            = (string) ($row->hint ?? '');
@@ -187,9 +197,10 @@ final class QuestionForm
             __('Basic HTML is kept, so superscripts and formulae survive.', 'turgor-exam-engine')
         );
 
+        self::renderPassage($values);
         self::renderTypeAndPoints($values);
-        self::renderClassification($values);
         self::renderTemplate($values);
+        self::renderTrueFalse($values);
         self::renderAnswers($values);
 
         self::field(
@@ -217,6 +228,10 @@ final class QuestionForm
             __('Shown after the quiz is submitted. Optional.', 'turgor-exam-engine')
         );
 
+        // After the answers: category, difficulty and topic are optional and
+        // used to push the answers - the part everybody has to fill in - off
+        // the screen.
+        self::renderClassification($values);
         self::renderSecondLanguage($values);
     }
 
@@ -302,6 +317,8 @@ final class QuestionForm
     public static function typeName(string $type): string
     {
         switch ($type) {
+            case QuestionDraft::TRUE_FALSE:
+                return __('True or false - the student picks one of two', 'turgor-exam-engine');
             case 'multiple':
                 return __('Multiple choice - more than one answer can be right', 'turgor-exam-engine');
             case 'cloze_answer':
@@ -334,7 +351,7 @@ final class QuestionForm
         // A question of a type this engine cannot mark (imported from
         // LearnDash) is listed as what it is, so opening it does not quietly
         // turn it into single choice - the editor has to choose to.
-        if (! in_array($type, QuestionWriter::CREATABLE, true)) {
+        if ($type !== QuestionDraft::TRUE_FALSE && ! in_array($type, QuestionWriter::CREATABLE, true)) {
             $options .= sprintf(
                 '<option value="%s" selected="selected">%s</option>',
                 esc_attr($type),
@@ -346,7 +363,7 @@ final class QuestionForm
             );
         }
 
-        foreach (QuestionWriter::CREATABLE as $creatable) {
+        foreach (array_merge(['single', QuestionDraft::TRUE_FALSE], array_slice(QuestionWriter::CREATABLE, 1)) as $creatable) {
             $options .= sprintf(
                 '<option value="%s"%s>%s</option>',
                 esc_attr($creatable),
@@ -409,6 +426,51 @@ final class QuestionForm
         );
 
         echo '</div>';
+    }
+
+    /**
+     * The reading text this question sits under, if any. Folded away unless
+     * the question already has one, so a plain question's form is unchanged.
+     *
+     * @param array<string, mixed> $values
+     */
+    private static function renderPassage(array $values): void
+    {
+        $field = esc_attr(QuestionDraft::FIELD);
+        $open  = trim((string) $values['passage']) !== '';
+
+        $datalist = '';
+
+        foreach (Passages::titles() as $title) {
+            $datalist .= sprintf('<option value="%s">', esc_attr($title));
+        }
+
+        printf(
+            '<details class="tg-compose__passage"%s><summary>%s</summary><p class="description">%s</p>',
+            $open ? ' open' : '',
+            esc_html__('Reading passage (optional)', 'turgor-exam-engine'),
+            esc_html__('A text, table or diagram that several questions are about. Give it a title; questions with the same title share the same text, and students see it above each of them.', 'turgor-exam-engine')
+        );
+
+        self::field(
+            'passage',
+            __('Passage title', 'turgor-exam-engine'),
+            '<input type="text" id="tg-q-passage" name="' . $field . '[passage]" class="regular-text" list="tg-q-passage-list" '
+                . 'value="' . esc_attr((string) $values['passage']) . '">'
+                . '<datalist id="tg-q-passage-list">' . $datalist . '</datalist>',
+            __('Type an existing title to reuse that passage, or a new one to make it. Clear it to take the question off its passage.', 'turgor-exam-engine')
+        );
+
+        self::field(
+            'passage-text',
+            __('Passage text', 'turgor-exam-engine'),
+            '<textarea id="tg-q-passage-text" name="' . $field . '[passage_text]" rows="6" class="large-text">'
+                . esc_textarea((string) $values['passage_text']) . '</textarea>'
+                . self::mediaButton('tg-q-passage-text'),
+            __('Needed for a new passage. Changing it here changes it for every question that uses it.', 'turgor-exam-engine')
+        );
+
+        echo '</details>';
     }
 
     /**
@@ -505,6 +567,31 @@ final class QuestionForm
                 'Put each answer in braces. {one|3} is worth 3 marks; {[one][two]} accepts either. Matching ignores case, and every gap must be right.',
                 'turgor-exam-engine'
             )
+        );
+    }
+
+    /**
+     * Which of True and False is right, shown only for the true/false shortcut.
+     *
+     * @param array<string, mixed> $values
+     */
+    private static function renderTrueFalse(array $values): void
+    {
+        $shown   = (string) $values['type'] === QuestionDraft::TRUE_FALSE;
+        $correct = (string) ($values['tf_correct'] ?? 'true') === 'false' ? 'false' : 'true';
+
+        printf(
+            '<p class="tg-compose__field" data-tg-only-type="%1$s"%2$s><span class="tg-compose__label">%3$s</span>'
+            . '<label><input type="radio" name="%4$s[tf_correct]" value="true"%5$s> %6$s</label> '
+            . '<label><input type="radio" name="%4$s[tf_correct]" value="false"%7$s> %8$s</label></p>',
+            esc_attr(QuestionDraft::TRUE_FALSE),
+            $shown ? '' : ' hidden',
+            esc_html__('The correct answer is', 'turgor-exam-engine'),
+            esc_attr(QuestionDraft::FIELD),
+            $correct === 'true' ? ' checked="checked"' : '',
+            esc_html__('True', 'turgor-exam-engine'),
+            $correct === 'false' ? ' checked="checked"' : '',
+            esc_html__('False', 'turgor-exam-engine')
         );
     }
 

@@ -78,6 +78,13 @@
 	color: #b32d2e;
 }
 
+.tg-builder__move {
+	flex: 0 0 auto;
+	padding: 0 0.35em;
+	text-decoration: none;
+	font-size: 1.1em;
+}
+
 .tg-builder__remove:hover,
 .tg-builder__remove:focus {
 	color: #8a2424;
@@ -180,8 +187,11 @@
 .tg-row {
 	position: relative;
 	display: flex;
+	/* Wrap, so in a narrow editor the title keeps a readable width and the
+	   sample box and buttons drop to a second line instead of crushing it. */
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.55em;
+	gap: 0.35em 0.55em;
 	margin: 0;
 	min-height: 44px;
 	padding: 0.35em 0.75em 0.35em calc(0.75em + var(--tg-depth, 0) * var(--tg-indent));
@@ -333,8 +343,8 @@
 /* ---------------------------------------------------------------- the name */
 
 .tg-row__main {
-	flex: 1 1 auto;
-	min-width: 0;
+	flex: 1 1 12em;
+	min-width: min(12em, 100%);
 	display: flex;
 	flex-wrap: wrap;
 	align-items: baseline;
@@ -1039,4 +1049,198 @@
 	flex: none;
 	align-self: center;
 	white-space: nowrap;
+}
+
+/* ---- Dragging from the Add content panel, and a clearer outline ---- */
+
+.tg-builder__how {
+	margin: 0 0 0.75em;
+	padding: 0.5em 0.75em;
+	border-left: 3px solid #1c3b2a;
+	background: #f6faf5;
+	color: #50575e;
+	font-size: 12.5px;
+}
+
+/* An empty outline is still somewhere to drop. */
+.tg-builder__tree:empty {
+	min-height: 4.5em;
+	border: 2px dashed #c3c4c7;
+	border-radius: 4px;
+}
+
+.tg-builder__tree.is-receiving {
+	outline: 2px dashed #1c3b2a;
+	outline-offset: 3px;
+	border-radius: 4px;
+}
+
+.tg-row.is-ghost {
+	background: #e8f3e4;
+	box-shadow: inset 3px 0 0 #1c3b2a;
+	opacity: 0.9;
+}
+
+.tg-side__item[draggable="true"] {
+	cursor: grab;
+}
+
+.tg-side__item[draggable="true"]:hover {
+	background: #f6faf5;
+}
+
+.tg-side__item[draggable="true"]::before {
+	content: "\22EE\22EE";
+	color: #a7aaad;
+	letter-spacing: -0.25em;
+	flex: 0 0 auto;
+}
+
+/* The row new items will go into, unmistakable. */
+.tg-row.is-selected {
+	background: #eef6ea;
+	box-shadow: inset 4px 0 0 #1c3b2a;
+}
+
+.tg-builder__struct {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5em;
+	margin: 0 0 0.75em;
+}
+
+.tg-builder__pickbox {
+	margin: 0.75em 0;
+	color: #50575e;
+}
+
+.tg-builder__pickbox > summary {
+	cursor: pointer;
+	font-size: 12.5px;
+}
+
+/* ==========================================================================
+   The outline as a tree: boxes that nest, joined by connector lines.
+   Each row is a card. Its left edge steps in with its level, and a line
+   runs down from its parent and curves into it, so which row belongs to
+   which is read from the lines, not worked out from the indent. The lines
+   are drawn by course-builder.js (drawGuides) into .tg-row__guides.
+   ========================================================================== */
+
+.tg-builder {
+	--tg-indent: 32px;
+}
+
+.tg-builder__tree {
+	padding: 10px 10px 2px;
+	background: #f6f7f7;
+	overflow: visible;
+}
+
+.tg-row {
+	margin: 0 0 8px calc(var(--tg-depth, 0) * var(--tg-indent));
+	padding-left: 0.75em;
+	border: 1px solid #dcdcde;
+	border-left-width: 4px;
+	border-radius: 6px;
+	background: #fff;
+}
+
+.tg-row:first-child {
+	border-top: 1px solid #dcdcde;
+}
+
+/* The plain indent line this replaces. */
+.tg-row[data-depth="1"]::before,
+.tg-row[data-depth="2"]::before,
+.tg-row[data-depth="3"]::before {
+	content: none;
+}
+
+.tg-row--section {
+	border-left-color: #50575e;
+	border-top: 1px solid #dcdcde;
+	background: #eceeed;
+}
+
+.tg-row--lesson {
+	border-left-color: #1c3b2a;
+}
+
+.tg-row--topic {
+	border-left-color: #3582c4;
+}
+
+.tg-row--quiz {
+	border-left-color: #997404;
+}
+
+.tg-row--group {
+	border-left-color: #787c82;
+	background: #f3f4f4;
+}
+
+.tg-row.is-selected {
+	border-color: #1c3b2a;
+	box-shadow: 0 0 0 2px rgba(28, 59, 42, 0.18);
+}
+
+/* ------------------------------------------------------------ the lines */
+
+.tg-row__guides {
+	position: absolute;
+	top: 0;
+	bottom: -8px;
+	left: calc(-1 * var(--tg-depth, 0) * var(--tg-indent) - 4px);
+	display: flex;
+	pointer-events: none;
+}
+
+.tg-g {
+	position: relative;
+	flex: 0 0 var(--tg-indent);
+	width: var(--tg-indent);
+}
+
+.tg-g--pass::before,
+.tg-g--tee::before {
+	content: "";
+	position: absolute;
+	top: -9px;
+	bottom: 0;
+	left: 14px;
+	border-left: 2px solid #b8c4bb;
+}
+
+.tg-g--tee::after {
+	content: "";
+	position: absolute;
+	top: calc(50% - 8px);
+	left: 14px;
+	width: calc(var(--tg-indent) - 14px);
+	height: 16px;
+	border-top-left-radius: 0;
+}
+
+.tg-g--tee::after {
+	top: 50%;
+	height: 0;
+	border-top: 2px solid #b8c4bb;
+}
+
+.tg-g--elbow::before {
+	content: "";
+	position: absolute;
+	top: -9px;
+	left: 14px;
+	width: calc(var(--tg-indent) - 14px);
+	height: calc(50% + 9px);
+	border-left: 2px solid #b8c4bb;
+	border-bottom: 2px solid #b8c4bb;
+	border-bottom-left-radius: 12px;
+	box-sizing: border-box;
+}
+
+.tg-row.is-ghost .tg-row__guides {
+	display: none;
 }

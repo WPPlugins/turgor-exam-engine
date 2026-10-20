@@ -105,7 +105,7 @@ final class PaperReader
 
         $quizId        = (int) $attempt->quiz_id;
         $randomAnswers = (int) $attempt->randomize_answers === 1;
-        $skeleton      = self::quizSkeleton($quizId);
+        $skeleton      = self::skeletonFor($attempt);
         $points        = $skeleton['points'];
         $given         = self::givenAnswers($attemptId);
         $questions     = [];
@@ -113,7 +113,7 @@ final class PaperReader
         $maxPenalty    = 0.0;
         $deducts       = (int) $attempt->negative_marking === 1;
 
-        foreach (self::questionRows($quizId, $attemptId, (int) $attempt->randomize_questions === 1) as $row) {
+        foreach (self::questionRows($skeleton, $attemptId, (int) $attempt->randomize_questions === 1) as $row) {
             $questionId = (int) $row->id;
             $resolved   = $points[$questionId] ?? ['award' => 0.0, 'penalty' => 0.0];
             $maxScore  += $resolved['award'];
@@ -140,6 +140,7 @@ final class PaperReader
                     'multiple'   => (string) $row->type === 'multiple',
                     'title'      => (string) $row->title,
                     'text'       => (string) $row->text,
+                    'passage_id' => isset($row->passage_id) ? (int) $row->passage_id : null,
                     'hint'       => $row->hint === null ? null : (string) $row->hint,
                     'points'     => $resolved['award'],
 
@@ -229,8 +230,33 @@ final class PaperReader
             // player draws over each run of questions (`section_id` on each
             // question says which). Empty for an unsectioned quiz.
             'sections'           => self::sectionsOf($quizId),
+            'passages'           => self::passagesOf($questions),
             'questions'          => $questions,
         ];
+    }
+
+    /**
+     * The passages the questions on this paper sit under, keyed by id, sent
+     * once rather than copied into every question that shares one.
+     *
+     * @param list<array<string, mixed>> $questions
+     * @return array<string, array{id:int, title:string, text:string}>
+     */
+    private static function passagesOf(array $questions): array
+    {
+        $found = Passages::forIds(array_map(
+            static fn (array $question): int => (int) ($question['passage_id'] ?? 0),
+            $questions
+        ));
+
+        // String keys, so the client always receives an object, never a list.
+        $byId = [];
+
+        foreach ($found as $id => $passage) {
+            $byId[(string) $id] = $passage;
+        }
+
+        return $byId;
     }
 
     /**
@@ -282,13 +308,13 @@ final class PaperReader
 
         $quizId        = (int) $attempt->quiz_id;
         $randomAnswers = (int) $attempt->randomize_answers === 1;
-        $skeleton      = self::quizSkeleton($quizId);
+        $skeleton      = self::skeletonFor($attempt);
         $points        = $skeleton['points'];
         $given         = self::givenAnswers($attemptId);
 
         $questions = [];
 
-        $questionRows = self::questionRows($quizId, $attemptId, (int) $attempt->randomize_questions === 1);
+        $questionRows = self::questionRows($skeleton, $attemptId, (int) $attempt->randomize_questions === 1);
 
         // Batched in ONE query, exactly like ClozeTemplate::forQuestions() and
         // the skeleton's own clozeTemplates entry - but NOT stored in the
@@ -314,6 +340,7 @@ final class PaperReader
                 'type'        => $type,
                 'title'       => (string) $row->title,
                 'text'        => (string) $row->text,
+                'passage_id'  => isset($row->passage_id) ? (int) $row->passage_id : null,
                 'explanation' => $row->explanation === null ? null : (string) $row->explanation,
                 'points'      => $resolved['award'],
                 'penalty'     => $resolved['penalty'],
@@ -393,6 +420,7 @@ final class PaperReader
             'time_spent_seconds' => $attempt->time_spent_seconds === null
                 ? null
                 : (int) $attempt->time_spent_seconds,
+            'passages'           => self::passagesOf($questions),
             'questions'          => $questions,
         ];
     }
@@ -741,9 +769,9 @@ final class PaperReader
      *
      * @return object[]
      */
-    private static function questionRows(int $quizId, int $attemptId, bool $randomize): array
+    private static function questionRows(array $skeleton, int $attemptId, bool $randomize): array
     {
-        $rows = self::quizSkeleton($quizId)['questions'];
+        $rows = $skeleton['questions'];
 
         if (! $randomize) {
             return $rows;
@@ -783,7 +811,7 @@ final class PaperReader
         global $wpdb;
 
         $rows = (array) $wpdb->get_results($wpdb->prepare(
-            'SELECT q.id, q.type, q.title, q.text, q.hint, q.explanation,
+            'SELECT q.id, q.type, q.title, q.text, q.hint, q.explanation, q.passage_id,
                     qq.section_id, qq.position
                FROM %i qq
                JOIN %i q ON q.id = qq.question_id
@@ -869,6 +897,96 @@ final class PaperReader
         wp_cache_set($cacheKey, $skeleton, self::CACHE_GROUP, self::SKELETON_TTL);
 
         return $skeleton;
+    }
+
+    /**
+     * The skeleton for one attempt: the quiz's shared one, or - when the attempt
+     * has its own stored paper (see AttemptPaper) - one built from exactly those
+     * questions.
+     *
+     * The stored-paper skeleton is cached per attempt and per stored value, so a
+     * resumed attempt costs one read and a changed paper can never be served
+     * from an old entry.
+     *
+     * @return array{questions:object[], points:array<int,array{award:float,penalty:float,source:string}>,
+     *               worstPenalties:array<int,float>, answers:array<int,object[]>,
+     *               clozeTemplates:array<int,ClozeTemplate>}
+     */
+    private static function skeletonFor(object $attempt): array
+    {
+        $stored = AttemptPaper::rows($attempt);
+        $quizId = (int) $attempt->quiz_id;
+
+        if ($stored === null) {
+            return self::quizSkeleton($quizId);
+        }
+
+        $cacheKey = 'paper_attempt_' . (int) $attempt->id . '_' . md5((string) $attempt->question_snapshot);
+        $cached   = wp_cache_get($cacheKey, self::CACHE_GROUP);
+
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        $questions   = self::storedQuestionRows($stored);
+        $questionIds = array_map(static fn ($row): int => (int) $row->id, $questions);
+
+        $skeleton = [
+            'questions'      => $questions,
+            'points'         => QuestionPoints::forQuizQuestions($quizId, $questionIds),
+            'worstPenalties' => QuestionPoints::worstPenalties($questionIds),
+            'answers'        => self::answersForQuestions($questionIds),
+            'clozeTemplates' => ClozeTemplate::forQuestions($questionIds),
+        ];
+
+        wp_cache_set($cacheKey, $skeleton, self::CACHE_GROUP, self::SKELETON_TTL);
+
+        return $skeleton;
+    }
+
+    /**
+     * The question rows for a stored paper, in the paper's order, carrying the
+     * section and position the paper gave them. A question deleted since the
+     * paper was stored is simply absent.
+     *
+     * @param list<array{id:int, section:int, pos:int}> $stored
+     * @return object[]
+     */
+    private static function storedQuestionRows(array $stored): array
+    {
+        global $wpdb;
+
+        $ids          = array_values(array_unique(array_map(static fn (array $row): int => $row['id'], $stored)));
+        $placeholders = implode(',', array_fill(0, count($ids), '%d'));
+
+        // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $placeholders only holds %d placeholders, one per value passed to prepare()
+        $found = (array) $wpdb->get_results($wpdb->prepare(
+            "SELECT id, type, title, text, hint, explanation, passage_id FROM %i WHERE id IN ({$placeholders})",
+            Tables::questions(),
+            ...$ids
+        ));
+        // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+
+        $byId = [];
+
+        foreach ($found as $row) {
+            $byId[(int) $row->id] = $row;
+        }
+
+        $rows = [];
+
+        foreach ($stored as $placed) {
+            if (! isset($byId[$placed['id']])) {
+                continue;
+            }
+
+            $row             = clone $byId[$placed['id']];
+            $row->section_id = $placed['section'];
+            $row->position   = $placed['pos'];
+            $rows[]          = $row;
+        }
+
+        return $rows;
     }
 
     /**

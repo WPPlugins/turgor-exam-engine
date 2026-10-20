@@ -11,8 +11,10 @@ use Turgor\LMS\Access\FreeCourseAccess;
 use Turgor\LMS\Assets;
 use Turgor\LMS\Auth\Signup;
 use Turgor\LMS\Content\Brand;
+use Turgor\LMS\Content\LessonComments;
 use Turgor\LMS\Content\SignIn;
 use Turgor\LMS\Render\Kses;
+use Turgor\LMS\Schema\DataRemoval;
 use Turgor\LMS\Write\CompletionRules;
 use Turgor\LMS\Write\Notifications;
 use Throwable;
@@ -135,12 +137,14 @@ final class SettingsPage
         self::renderContentProtection();
         self::renderCourseCompletion();
         self::renderFreeCourses();
+        self::renderLessonComments();
         self::renderSignup();
         self::renderSignInLink();
         self::renderLoginButton();
         self::renderNotifications();
         self::renderEnrollmentNotification();
         self::renderPlayBilling();
+        self::renderDeleteData();
 
         echo '</div>';
 
@@ -170,6 +174,10 @@ final class SettingsPage
             'notify-quiz-passed', 'notify-quiz-failed',
             'notify-template-quiz-passed', 'notify-template-quiz-failed',
             'notify-enrollment', 'notify-template-enrollment',
+            'notify-course-completed', 'notify-template-course-completed',
+            'notify-assignment-graded', 'notify-template-assignment-graded',
+            'lesson-comments',
+            'delete-data',
         ];
 
         if (! in_array($action, $known, true)) {
@@ -196,6 +204,8 @@ final class SettingsPage
                 'quiz-gate'           => self::toggleQuizGate($enabled),
                 'free-auto-enroll'    => self::toggleFreeAutoEnroll($enabled),
                 'allow-signup'        => self::toggleSignup($enabled),
+                'delete-data'         => self::toggleDeleteData($enabled),
+                'lesson-comments'     => self::toggleLessonComments($enabled),
                 'sign-in-link'        => self::saveSignInLink($text('turgee_sign_in_url'), $text('turgee_sign_in_class')),
                 // Play Billing moved to Turgor Exam Engine Pro - see the matching
                 // 'turgee_lms_play_billing_settings_ui' hook in renderPlayBilling().
@@ -219,6 +229,10 @@ final class SettingsPage
                 'notify-template-quiz-failed' => self::saveNotificationTemplate('quiz_failed', $text('turgee_subject'), self::textarea('turgee_body')),
                 'notify-enrollment' => self::toggleNotification('enrollment_granted', $enabled),
                 'notify-template-enrollment' => self::saveNotificationTemplate('enrollment_granted', $text('turgee_subject'), self::textarea('turgee_body')),
+                'notify-assignment-graded' => self::toggleNotification('assignment_graded', $enabled),
+                'notify-template-assignment-graded' => self::saveNotificationTemplate('assignment_graded', $text('turgee_subject'), self::textarea('turgee_body')),
+                'notify-course-completed' => self::toggleNotification('course_completed', $enabled),
+                'notify-template-course-completed' => self::saveNotificationTemplate('course_completed', $text('turgee_subject'), self::textarea('turgee_body')),
             };
         } catch (Throwable $e) {
             return '<div class="notice notice-error"><p>' . esc_html($e->getMessage()) . '</p></div>';
@@ -388,6 +402,48 @@ final class SettingsPage
         echo '</section>';
     }
 
+    private static function toggleLessonComments(bool $enabled): string
+    {
+        LessonComments::setEnabled($enabled);
+
+        return $enabled
+            ? __('Students can now discuss each lesson and sub-lesson they have access to.', 'turgor-exam-engine')
+            : __('Lesson discussions are turned off.', 'turgor-exam-engine');
+    }
+
+    private static function renderLessonComments(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Lesson discussions', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'Let students comment under each lesson and sub-lesson. These are ordinary WordPress comments, so your moderation and spam settings apply. Only someone who can open the lesson can read or write in its discussion. Needs a theme that shows comments on lessons. Off by default.',
+            'turgor-exam-engine'
+        ) . '</p>';
+        self::toggleForm('lesson-comments', LessonComments::enabled());
+        echo '</section>';
+    }
+
+    private static function toggleDeleteData(bool $enabled): string
+    {
+        DataRemoval::setEnabled($enabled);
+
+        return $enabled
+            ? __('When the plugin is deleted, its tables and settings will be deleted.', 'turgor-exam-engine')
+            : __('When the plugin is deleted, its tables and settings will be kept.', 'turgor-exam-engine');
+    }
+
+    private static function renderDeleteData(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('When the plugin is deleted', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'Off by default: deleting the plugin leaves every quiz attempt, result and setting in your database, so reinstalling it brings them back. Switch this on to delete them for good when you delete the plugin: all Turgor Exam Engine tables (including those Turgor Exam Engine Pro uses, such as products and access), its settings, and the Instructor role. Courses, lessons and quizzes are kept as ordinary posts. This cannot be undone.',
+            'turgor-exam-engine'
+        ) . '</p>';
+        self::toggleForm('delete-data', DataRemoval::enabled());
+        echo '</section>';
+    }
+
     private static function toggleSignup(bool $enabled): string
     {
         Signup::setEnabled($enabled);
@@ -425,6 +481,8 @@ final class SettingsPage
         'quiz_passed'        => 'Quiz passed',
         'quiz_failed'        => 'Quiz not passed',
         'enrollment_granted' => 'New course access',
+        'course_completed'   => 'Course completed',
+        'assignment_graded'  => 'Assignment marked',
     ];
 
     private static function toggleNotification(string $event, bool $enabled): string
@@ -552,6 +610,22 @@ final class SettingsPage
             'notify-template-enrollment',
             __('When a student gains access to a course', 'turgor-exam-engine'),
             '{student_name} {course_titles} {site_name}'
+        );
+
+        self::renderNotificationEvent(
+            'course_completed',
+            'notify-course-completed',
+            'notify-template-course-completed',
+            __('When a student completes a course', 'turgor-exam-engine'),
+            '{student_name} {course_title} {site_name}'
+        );
+
+        self::renderNotificationEvent(
+            'assignment_graded',
+            'notify-assignment-graded',
+            'notify-template-assignment-graded',
+            __('When an assignment is marked', 'turgor-exam-engine'),
+            '{student_name} {assignment_title} {score} {max_score} {feedback} {site_name}'
         );
 
         echo '</section>';

@@ -200,6 +200,27 @@ final class Installer
      * that already had schema 1.21.0 installed.
      */
     /*
+     * 1.33.0 adds turgee_assignment_submissions: a student's written answer to
+     * an assignment step, and the mark and feedback it received. One row per
+     * student per step. A new table, so nothing existing changes. See
+     * Write\Assignments.
+     */
+    /*
+     * 1.32.0 adds turgee_passages (a reading text several questions share)
+     * and turgee_questions.passage_id, nullable, so every existing question is
+     * unchanged. See Write\QuestionPassage.
+     */
+    /*
+     * 1.31.0 adds turgee_quiz_pools: a section that draws N random questions
+     * from one category instead of holding placed ones. A new table, so nothing
+     * existing changes. See Write\QuizPool.
+     */
+    /*
+     * 1.30.0 adds turgee_quizzes.opens_at and closes_at: the window a quiz is
+     * open in (UTC, nullable). NULL means no limit at that end, so every existing
+     * quiz is unchanged. See Write\QuizWindow.
+     */
+    /*
      * 1.24.0 adds turgee_quizzes.open_to_all: a quiz any signed-in student
      * may sit without a course or an enrolment - a standalone mock test.
      * A new NOT NULL DEFAULT 0 column, which dbDelta adds on its own; every
@@ -276,7 +297,7 @@ final class Installer
      * WpProQuiz kept it as `_sortString`; it was not imported before, so a
      * matching question needs the question import run again to get it.
      */
-    public const SCHEMA_VERSION = '1.29.0';
+    public const SCHEMA_VERSION = '1.33.0';
     public const VERSION_OPTION = 'turgee_lms_schema_version';
 
     public static function install(): void
@@ -597,6 +618,8 @@ final class Installer
                 questions_per_page tinyint(3) unsigned NOT NULL DEFAULT 1,
                 proctored tinyint(1) NOT NULL DEFAULT 0,
                 open_to_all tinyint(1) NOT NULL DEFAULT 0,
+                opens_at datetime NULL,
+                closes_at datetime NULL,
                 ld_pro_quiz_id int(10) unsigned NULL,
                 uses_default_time_limit tinyint(1) NOT NULL DEFAULT 0,
                 uses_default_passing_percent tinyint(1) NOT NULL DEFAULT 0,
@@ -695,6 +718,7 @@ final class Installer
                 negative_points decimal(10,4) NULL DEFAULT NULL,
                 partial_marking tinyint(1) NOT NULL DEFAULT 0,
                 category_id bigint(20) unsigned NULL,
+                passage_id bigint(20) unsigned NULL,
                 difficulty varchar(16) NULL,
                 topic varchar(255) NULL,
                 subtopic varchar(255) NULL,
@@ -706,7 +730,33 @@ final class Installer
                 UNIQUE KEY ld_question (ld_question_id),
                 UNIQUE KEY question_post (question_post_id),
                 KEY category (category_id),
+                KEY passage (passage_id),
                 KEY difficulty (difficulty)
+            ) ENGINE=InnoDB {$collate};",
+
+            'CREATE TABLE ' . Tables::assignmentSubmissions() . " (
+                id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+                step_id bigint(20) unsigned NOT NULL,
+                user_id bigint(20) unsigned NOT NULL,
+                body longtext NOT NULL,
+                status varchar(16) NOT NULL DEFAULT 'submitted',
+                score decimal(10,2) NULL,
+                feedback text NULL,
+                graded_by bigint(20) unsigned NULL,
+                submitted_at datetime NOT NULL,
+                graded_at datetime NULL,
+                PRIMARY KEY  (id),
+                UNIQUE KEY step_user (step_id, user_id),
+                KEY inbox (status, submitted_at),
+                KEY by_student (user_id)
+            ) ENGINE=InnoDB {$collate};",
+
+            'CREATE TABLE ' . Tables::passages() . " (
+                id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+                title varchar(191) NOT NULL,
+                body longtext NOT NULL,
+                PRIMARY KEY  (id),
+                UNIQUE KEY title (title)
             ) ENGINE=InnoDB {$collate};",
 
             // Normalised out of WpProQuiz's serialized answer_data blob.
@@ -721,6 +771,16 @@ final class Installer
                 match_text text NULL,
                 PRIMARY KEY  (id),
                 KEY question_order (question_id, position)
+            ) ENGINE=InnoDB {$collate};",
+
+            'CREATE TABLE ' . Tables::quizPools() . " (
+                id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+                quiz_id bigint(20) unsigned NOT NULL,
+                section_id bigint(20) unsigned NOT NULL DEFAULT 0,
+                category_id bigint(20) unsigned NOT NULL,
+                pick_count int(10) unsigned NOT NULL,
+                PRIMARY KEY  (id),
+                UNIQUE KEY quiz_section (quiz_id, section_id)
             ) ENGINE=InnoDB {$collate};",
 
             'CREATE TABLE ' . Tables::quizQuestions() . " (

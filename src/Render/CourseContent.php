@@ -257,7 +257,7 @@ final class CourseContent
                 . '<span class="tg-course-content__heading">%3$s</span>%4$s</summary>%5$s</details>',
                 $node['kind'],
                 $node['kind'] === 'topic'
-                    ? '<span class="tg-course-content__kind">' . esc_html__('Topic', 'turgor-exam-engine') . '</span>'
+                    ? '<span class="tg-course-content__kind">' . esc_html__('Sub-lesson', 'turgor-exam-engine') . '</span>'
                     : '',
                 esc_html((string) $node['title']),
                 self::count($node['items'], $context),

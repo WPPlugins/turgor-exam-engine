@@ -217,6 +217,55 @@ final class QuestionTypes
         ));
         // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
 
+        return self::unanswerableFrom($rows);
+    }
+
+    /**
+     * The same exclusion for an arbitrary set of questions rather than one
+     * quiz's placed ones - what a question pool needs, since a pool's
+     * candidates are not on any quiz yet. Same rules, same code: unanswerableOn()
+     * and this both end in unanswerableFrom().
+     *
+     * @param int[] $questionIds
+     * @return int[] The ones nobody can answer.
+     */
+    public static function unanswerableAmong(array $questionIds): array
+    {
+        global $wpdb;
+
+        $questionIds = array_values(array_unique(array_map('intval', $questionIds)));
+
+        if ($questionIds === []) {
+            return [];
+        }
+
+        $ids   = implode(', ', array_fill(0, count($questionIds), '%d'));
+        $types = implode(', ', array_fill(0, count(self::AUTO_GRADED), '%s'));
+
+        // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $ids and $types only hold %d/%s placeholders, one per value passed to prepare()
+        $rows = (array) $wpdb->get_results($wpdb->prepare(
+            'SELECT q.id, q.type, COUNT(a.id) AS answers
+               FROM %i q
+               LEFT JOIN %i a ON a.question_id = q.id
+              WHERE q.id IN (' . $ids . ')
+                AND q.type IN (' . $types . ')
+              GROUP BY q.id, q.type',
+            Tables::questions(),
+            Tables::questionAnswers(),
+            ...$questionIds,
+            ...self::AUTO_GRADED
+        ));
+        // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+
+        return self::unanswerableFrom($rows);
+    }
+
+    /**
+     * @param object[] $rows id, type and answer-row count, for the auto-marked types.
+     * @return int[]
+     */
+    private static function unanswerableFrom(array $rows): array
+    {
         $unanswerable = [];
 
         // Every cloze template and free-answer accepted set this quiz could

@@ -684,10 +684,10 @@ final class PostTypes
         $names = Types::names();
 
         return [
-            $names['course'] => $type(__('Courses', 'turgor-exam-engine'), __('Course', 'turgor-exam-engine'), 'courses', true, ['title', 'editor', 'thumbnail', 'excerpt', 'revisions']),
-            $names['lesson'] => $type(__('Lessons', 'turgor-exam-engine'), __('Lesson', 'turgor-exam-engine'), 'lessons', false, ['title', 'editor', 'thumbnail', 'revisions']),
-            $names['topic']  => $type(__('Sub-lessons', 'turgor-exam-engine'), __('Sub-lesson', 'turgor-exam-engine'), 'topic', false, ['title', 'editor', 'thumbnail', 'revisions']),
-            $names['quiz']   => $type(__('Quizzes', 'turgor-exam-engine'), __('Quiz', 'turgor-exam-engine'), 'quizzes', false, ['title', 'editor', 'revisions']),
+            $names['course'] => $type(__('Courses', 'turgor-exam-engine'), __('Course', 'turgor-exam-engine'), 'courses', true, ['title', 'editor', 'author', 'thumbnail', 'excerpt', 'revisions']),
+            $names['lesson'] => $type(__('Lessons', 'turgor-exam-engine'), __('Lesson', 'turgor-exam-engine'), 'lessons', false, ['title', 'editor', 'author', 'thumbnail', 'revisions']),
+            $names['topic']  => $type(__('Sub-lessons', 'turgor-exam-engine'), __('Sub-lesson', 'turgor-exam-engine'), 'topic', false, ['title', 'editor', 'author', 'thumbnail', 'revisions']),
+            $names['quiz']   => $type(__('Quizzes', 'turgor-exam-engine'), __('Quiz', 'turgor-exam-engine'), 'quizzes', false, ['title', 'editor', 'author', 'revisions']),
         ];
     }
 

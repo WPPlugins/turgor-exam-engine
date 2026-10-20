@@ -3,7 +3,7 @@ declare(strict_types=1);
 /**
  * Plugin Name: Turgor Exam Engine
  * Description: Mock tests and exams with negative marking, timed sections and numeric-range answers, plus the courses around them.
- * Version:     0.5.5
+ * Version:     0.8.3
  * Requires PHP: 8.1
  * Requires at least: 6.7
  * Author:      Turgor Labs
@@ -17,7 +17,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
-define('TURGEE_VERSION', '0.5.5');
+define('TURGEE_VERSION', '0.8.3');
 define('TURGEE_FILE', __FILE__);
 
 // The oldest Turgor Exam Engine Pro this release works with - see
@@ -40,7 +40,14 @@ add_action('plugins_loaded', static function (): void {
     if (get_option(\Turgor\LMS\Schema\Installer::VERSION_OPTION) !== \Turgor\LMS\Schema\Installer::SCHEMA_VERSION) {
         \Turgor\LMS\Schema\Installer::install();
     }
+
 });
+
+// Writes the Instructor role and the Results capabilities once per version,
+// not on every request - see Access\Roles. On init, not plugins_loaded: the
+// role's display name is translated, and WordPress 6.7 and later report a
+// translation loaded before init as an error.
+add_action('init', [\Turgor\LMS\Access\Roles::class, 'maybeSync'], 1);
 
 // Registered unconditionally, and a no-op until a route is both listed in
 // Gate::defaultHandlers() and switched on for that route. Wiring it now
@@ -154,6 +161,10 @@ add_action('rest_api_init', [\Turgor\LMS\Api\Gate::class, 'register']);
 // QuizAttempt::submit() fires turgee_quiz_graded regardless, and the listener
 // itself decides whether to actually send anything.
 \Turgor\LMS\Write\Notifications::boot();
+\Turgor\LMS\Content\LessonComments::boot();
+\Turgor\LMS\Content\Blocks::boot();
+\Turgor\LMS\Content\CourseArchive::boot();
+\Turgor\LMS\Render\AssignmentForm::boot();
 
 // Content protection (copy/right-click/drag deterrent) is a Turgor Exam Engine Pro
 // feature. This plugin only fires 'turgee_lms_protect_content' from LessonPage
@@ -245,9 +256,18 @@ if (is_admin()) {
     // re-marking and retake resets.
     \Turgor\LMS\Admin\QuestionBank::boot();
     \Turgor\LMS\Admin\Results::boot();
+    \Turgor\LMS\Admin\AssignmentsPage::boot();
+    \Turgor\LMS\Admin\ResultsExport::boot();
+
+    // Tools > Export / Erase Personal Data, and the suggested privacy text.
+    \Turgor\LMS\Privacy\Privacy::boot();
 
     // "Lesson video" on the lesson and topic editor - turgee_lesson_videos.
     \Turgor\LMS\Admin\LessonVideoBox::boot();
+    \Turgor\LMS\Admin\DripBox::boot();
+    \Turgor\LMS\Admin\Onboarding::boot();
+    \Turgor\LMS\Admin\AssignmentBox::boot();
+    \Turgor\LMS\Admin\LessonGlance::boot();
 
     // CONTENT CLONING AND BULK STUDENT IMPORT ARE TURGOR LMS PRO FEATURES.
     //

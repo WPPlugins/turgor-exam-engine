@@ -8,6 +8,7 @@ if (! defined('ABSPATH')) {
 }
 
 use Turgor\LMS\Import\Writer;
+use Turgor\LMS\Read\AttemptPaper;
 use Turgor\LMS\Read\PaperReader;
 use Turgor\LMS\Schema\Tables;
 use Turgor\LMS\Score\ClozeTemplate;
@@ -125,6 +126,17 @@ final class QuizAttempt
             ? gmdate('Y-m-d H:i:s', strtotime($startedAt . ' UTC') + (int) $limit)
             : null;
 
+        // A quiz with a closing time ends for everyone at that moment: the
+        // deadline is the EARLIER of the time limit and closing time, and a
+        // quiz with no time limit simply ends at closing time. A late starter
+        // gets less time rather than the full limit - decided by the owner, so
+        // a live test finishes together.
+        $closesAt = QuizWindow::forUser($userId, $quizId)['closes_at'];
+
+        if ($closesAt !== null && ($endsAt === null || strtotime($closesAt . ' UTC') < strtotime($endsAt . ' UTC'))) {
+            $endsAt = $closesAt;
+        }
+
         $columns = ['quiz_id', 'user_id', 'started_at', 'status'];
         $values  = ['%d', '%d', '%s', '%s'];
         $args    = [$quizId, $userId, $startedAt, 'in_progress'];
@@ -157,7 +169,14 @@ final class QuizAttempt
         );
         // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
 
-        return ['attempt_id' => (int) $wpdb->insert_id, 'resumed' => false];
+        $attemptId = (int) $wpdb->insert_id;
+
+        // A quiz with a question pool gives this attempt its own questions, drawn
+        // now, once, and stored on the attempt. Inside start()'s lock, so two
+        // starts cannot draw twice. A quiz without a pool is untouched.
+        QuizPool::assign($attemptId, $quizId);
+
+        return ['attempt_id' => $attemptId, 'resumed' => false];
     }
 
     /**
@@ -185,7 +204,8 @@ final class QuizAttempt
      * `can_start` would lock a student out of the paper they are holding.
      *
      * @return array{open_attempt:int|null, used:int, max:int|null,
-     *               can_start:bool, can_sit:bool}
+     *               can_start:bool, can_sit:bool,
+     *               window:string, opens_at:?string, closes_at:?string}
      */
     public static function availability(int $userId, int $quizId): array
     {
@@ -209,7 +229,13 @@ final class QuizAttempt
         $max  = $stored === null || (int) $stored <= 0 ? null : (int) $stored;
         $used = self::attemptsUsed($userId, $quizId);
 
-        $canStart = $max === null || $used < $max;
+        // Outside its window nobody starts a NEW paper. An attempt already open
+        // is still resumable here; its own ends_at (never later than closing
+        // time) is what ends it.
+        $window      = QuizWindow::forUser($userId, $quizId);
+        $windowState = QuizWindow::state($window);
+
+        $canStart = ($max === null || $used < $max) && $windowState === QuizWindow::OPEN;
 
         return [
             'open_attempt' => $open > 0 ? $open : null,
@@ -217,6 +243,9 @@ final class QuizAttempt
             'max'          => $max,
             'can_start'    => $canStart,
             'can_sit'      => $open > 0 || $canStart,
+            'window'       => $windowState,
+            'opens_at'     => $window['opens_at'],
+            'closes_at'    => $window['closes_at'],
         ];
     }
 
@@ -256,7 +285,9 @@ final class QuizAttempt
         // section_id 0, submit() never looks at it because it grades from the
         // paper, and the only visible result is rubbish accumulating in
         // turgee_attempt_answers under a student's name.
-        $sectionId = self::sectionOf((int) $attempt->quiz_id, $questionId);
+        $sectionId = AttemptPaper::has($attempt)
+            ? AttemptPaper::sectionOf($attempt, $questionId)
+            : self::sectionOf((int) $attempt->quiz_id, $questionId);
 
         if ($sectionId === null) {
             return false;
@@ -449,9 +480,8 @@ final class QuizAttempt
             return self::result($attempt, true);
         }
 
-        $quizId       = (int) $attempt->quiz_id;
-        $points       = QuestionPoints::forQuiz($quizId);
-        $questionIds  = self::paperQuestions($quizId);
+        $quizId      = (int) $attempt->quiz_id;
+        [$questionIds, $points] = self::paperAndPoints($attempt);
 
         // Every question ON THE PAPER, not every question answered. Grading
         // only what came back would let a student score 100% by answering one
@@ -688,7 +718,7 @@ final class QuizAttempt
         global $wpdb;
 
         return $wpdb->get_row($wpdb->prepare(
-            "SELECT id, quiz_id, ends_at FROM %i
+            "SELECT id, quiz_id, ends_at, question_snapshot FROM %i
               WHERE id = %d AND status = 'in_progress'",
             Tables::attempts(),
             $attemptId
@@ -825,8 +855,7 @@ final class QuizAttempt
         }
 
         $quizId      = (int) $attempt->quiz_id;
-        $points      = QuestionPoints::forQuiz($quizId);
-        $questionIds = self::paperQuestions($quizId);
+        [$questionIds, $points] = self::paperAndPoints($attempt);
 
         $given   = self::givenAll($attemptId);
         $types   = self::typesOf($questionIds);
@@ -950,6 +979,27 @@ final class QuizAttempt
             : json_decode((string) $given->selected, true);
 
         return is_array($decoded) ? array_map('intval', $decoded) : [];
+    }
+
+    /**
+     * The questions an attempt is marked on, and what each is worth.
+     *
+     * An attempt with its own stored paper is marked on that, exactly; every
+     * other attempt on the quiz's fixed list. Submit and regrade both come
+     * here so they cannot disagree.
+     *
+     * @return array{0:int[], 1:array<int, array{award:float, penalty:float, source:string}>}
+     */
+    private static function paperAndPoints(object $attempt): array
+    {
+        $quizId = (int) $attempt->quiz_id;
+        $ids    = AttemptPaper::ids($attempt);
+
+        if ($ids === null) {
+            return [self::paperQuestions($quizId), QuestionPoints::forQuiz($quizId)];
+        }
+
+        return [$ids, QuestionPoints::forQuizQuestions($quizId, $ids)];
     }
 
     /**

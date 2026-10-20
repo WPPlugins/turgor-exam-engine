@@ -143,8 +143,10 @@ final class CourseAccess
             return self::canAutoEnroll($userId) || self::isOpenQuiz($userId, $stepId);
         }
 
-        foreach (self::forUser($userId, $courseIds) as $granted) {
-            if ($granted) {
+        foreach (self::forUser($userId, $courseIds) as $courseId => $granted) {
+            // Access to the course is not enough while the step is still held
+            // back by a drip schedule (Access\Drip).
+            if ($granted && ! Drip::isHeld($userId, $stepId, (int) $courseId)) {
                 return true;
             }
         }

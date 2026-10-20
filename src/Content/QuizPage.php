@@ -62,6 +62,9 @@ final class QuizPage
 
     public const HANDLE = 'turgee-quiz-player';
 
+    /** The KaTeX release vendored at assets/vendor/katex/ (MIT licence). */
+    public const KATEX_VERSION = '0.16.11';
+
     public static function boot(): void
     {
         // Priority 20 on init, after LearnDash's default-priority registration.
@@ -173,6 +176,20 @@ final class QuizPage
         // pulling jQuery in for it would be adding a dependency to a page that
         // may well not have one.
         wp_register_script(self::HANDLE, $base . 'quiz-player.js', [], Assets::version('quiz-player.js'), true);
+
+        // Where the player finds KaTeX if a question uses a formula. Only the
+        // addresses are given here: the files are fetched by the player, and
+        // only when a paper actually contains math, so a quiz without any
+        // loads nothing extra.
+        wp_add_inline_script(
+            self::HANDLE,
+            'window.turgeeMath = ' . wp_json_encode([
+                'css'  => $base . 'vendor/katex/katex.min.css?ver=' . self::KATEX_VERSION,
+                'js'   => $base . 'vendor/katex/katex.min.js?ver=' . self::KATEX_VERSION,
+                'auto' => $base . 'vendor/katex/auto-render.min.js?ver=' . self::KATEX_VERSION,
+            ]) . ';',
+            'before'
+        );
     }
 
     /**

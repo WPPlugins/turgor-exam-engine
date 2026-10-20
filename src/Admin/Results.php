@@ -8,7 +8,9 @@ if (! defined('ABSPATH')) {
 }
 
 use Throwable;
+use Turgor\LMS\Access\Roles;
 use Turgor\LMS\Assets;
+use Turgor\LMS\Read\QuestionAnalysis;
 use Turgor\LMS\Render\Kses;
 use Turgor\LMS\Schema\Tables;
 use Turgor\LMS\Write\QuizAttempt;
@@ -34,8 +36,14 @@ final class Results
 {
     public const SLUG = 'turgee-results';
 
-    /** Student scores are personal data: administrators only. */
-    public const CAPABILITY = 'manage_options';
+    /**
+     * Student scores are personal data, so seeing them is its own capability:
+     * administrators have it, and so does the Instructor role (Access\Roles).
+     */
+    public const CAPABILITY = Roles::VIEW_RESULTS;
+
+    /** Marking, resetting retakes and re-marking change results, so they need more than viewing. */
+    public const GRADE_CAPABILITY = Roles::GRADE;
 
     private const NONCE = 'turgee_results';
 
@@ -103,8 +111,19 @@ final class Results
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- choosing a view, not acting
         $marking = isset($_GET['mark']) ? absint(wp_unslash($_GET['mark'])) : 0;
 
-        if ($marking > 0) {
+        if ($marking > 0 && current_user_can(self::GRADE_CAPABILITY)) {
             self::renderMarking($marking);
+            echo '</div>';
+
+            return;
+        }
+
+        // The per-question table for one quiz, for whoever may see that quiz.
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- choosing a view, not acting
+        $analysis = isset($_GET['analysis']) ? absint(wp_unslash($_GET['analysis'])) : 0;
+
+        if ($analysis > 0) {
+            self::renderAnalysis($analysis);
             echo '</div>';
 
             return;
@@ -112,7 +131,7 @@ final class Results
 
         self::renderFilters($filters);
 
-        if ($filters['quiz'] > 0) {
+        if ($filters['quiz'] > 0 && current_user_can(self::GRADE_CAPABILITY) && ResultsScope::canQuiz($filters['quiz'])) {
             echo '<form method="post" class="tg-results__bulk">';
             wp_nonce_field(self::NONCE);
             printf('<input type="hidden" name="quiz_id" value="%d">', (int) $filters['quiz']);
@@ -191,11 +210,23 @@ final class Results
 
         $nonce = isset($_POST['_wpnonce']) ? sanitize_key(wp_unslash($_POST['_wpnonce'])) : '';
 
-        if (wp_verify_nonce($nonce, self::NONCE) === false || ! current_user_can(self::CAPABILITY)) {
+        if (wp_verify_nonce($nonce, self::NONCE) === false || ! current_user_can(self::GRADE_CAPABILITY)) {
             return [['error', __('Security check failed. Reload the page and try again.', 'turgor-exam-engine')]];
         }
 
         $do = sanitize_key(wp_unslash($_POST['turgee_results_action']));
+
+        // The same scope as the list: a request for someone else's quiz is refused
+        // even if it was posted by hand.
+        $quizPosted    = isset($_POST['quiz_id']) ? absint(wp_unslash($_POST['quiz_id'])) : 0;
+        $attemptPosted = isset($_POST['attempt_id']) ? absint(wp_unslash($_POST['attempt_id'])) : 0;
+        $allowed       = in_array($do, ['reset', 'regrade_quiz'], true)
+            ? ResultsScope::canQuiz($quizPosted)
+            : ResultsScope::canAttempt($attemptPosted);
+
+        if (! $allowed) {
+            return [['error', __('You can only manage results for quizzes you wrote.', 'turgor-exam-engine')]];
+        }
 
         try {
             switch ($do) {
@@ -307,10 +338,14 @@ final class Results
     }
 
     /**
+     * The WHERE clause for a set of filters, shared by the list and the CSV
+     * export so the two cannot drift apart. Fixed SQL and placeholders only;
+     * every value is bound by the caller's prepare().
+     *
      * @param array{quiz:int, student:string, status:string} $filters
-     * @return array{total:int, rows:list<object>}
+     * @return array{0:string, 1:list<mixed>}
      */
-    public static function query(array $filters, int $page = 1): array
+    public static function where(array $filters): array
     {
         global $wpdb;
 
@@ -336,13 +371,27 @@ final class Results
             $where[] = "a.status <> 'in_progress'";
         }
 
-        $whereSql = implode(' AND ', $where);
+        [$scopeSql, $scopeArgs] = ResultsScope::clause();
+
+        return [implode(' AND ', $where) . $scopeSql, array_merge($args, $scopeArgs)];
+    }
+
+    /**
+     * @param array{quiz:int, student:string, status:string} $filters
+     * @return array{total:int, rows:list<object>}
+     */
+    public static function query(array $filters, int $page = 1): array
+    {
+        global $wpdb;
+
+        [$whereSql, $args] = self::where($filters);
 
         // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $whereSql only holds fixed SQL and placeholders; every value goes through prepare()
         $total = (int) $wpdb->get_var($wpdb->prepare(
-            "SELECT COUNT(*) FROM %i a LEFT JOIN %i u ON u.ID = a.user_id WHERE {$whereSql}",
+            "SELECT COUNT(*) FROM %i a LEFT JOIN %i u ON u.ID = a.user_id LEFT JOIN %i z ON z.id = a.quiz_id WHERE {$whereSql}",
             Tables::attempts(),
             $wpdb->users,
+            Tables::quizzes(),
             ...$args
         ));
 
@@ -371,11 +420,16 @@ final class Results
     {
         global $wpdb;
 
+        [$scopeSql, $scopeArgs] = ResultsScope::clause();
+
+        // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $scopeSql is fixed SQL and a placeholder; the value goes through prepare()
         $quizzes = (array) $wpdb->get_results($wpdb->prepare(
-            'SELECT DISTINCT z.id, z.quiz_post_id FROM %i a JOIN %i z ON z.id = a.quiz_id ORDER BY z.id DESC',
+            'SELECT DISTINCT z.id, z.quiz_post_id FROM %i a JOIN %i z ON z.id = a.quiz_id WHERE 1=1' . $scopeSql . ' ORDER BY z.id DESC',
             Tables::attempts(),
-            Tables::quizzes()
+            Tables::quizzes(),
+            ...$scopeArgs
         ));
+        // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
 
         echo '<form method="get" class="tg-question-bank__filters">';
         printf('<input type="hidden" name="page" value="%s">', esc_attr(self::SLUG));
@@ -414,6 +468,19 @@ final class Results
         );
 
         printf('<button type="submit" class="button">%s</button>', esc_html__('Filter', 'turgor-exam-engine'));
+        printf(
+            ' <a class="button" href="%s">%s</a>',
+            esc_url(ResultsExport::url($filters)),
+            esc_html__('Export CSV', 'turgor-exam-engine')
+        );
+
+        if ($filters['quiz'] > 0 && ResultsScope::canQuiz($filters['quiz'])) {
+            printf(
+                ' <a class="button" href="%s">%s</a>',
+                esc_url(self::url(['analysis' => $filters['quiz']])),
+                esc_html__('Question analysis', 'turgor-exam-engine')
+            );
+        }
         echo '</form>';
     }
 
@@ -480,6 +547,12 @@ final class Results
 
         echo '<td>';
 
+        if (! current_user_can(self::GRADE_CAPABILITY)) {
+            echo '</td></tr>';
+
+            return;
+        }
+
         if ($finished && (int) $row->not_evaluated_count > 0) {
             printf(
                 '<a class="button button-small button-primary" href="%s" style="margin-right:.5em">%s</a>',
@@ -536,6 +609,65 @@ final class Results
     /**
      * The written answers on one attempt, each with a box for its mark.
      */
+    /**
+     * How each question on one quiz went. A quiz the viewer may not see reads
+     * the same as one with no results, so an address cannot be used to probe.
+     */
+    private static function renderAnalysis(int $quizId): void
+    {
+        printf('<p><a href="%s">&larr; %s</a></p>', esc_url(self::url(['quiz' => $quizId])), esc_html__('Back to results', 'turgor-exam-engine'));
+
+        $rows = ResultsScope::canQuiz($quizId) ? QuestionAnalysis::forQuiz($quizId) : [];
+
+        if ($rows === []) {
+            echo '<p>' . esc_html__('No finished attempts to analyse yet.', 'turgor-exam-engine') . '</p>';
+
+            return;
+        }
+
+        echo '<p class="description">' . esc_html__('Hardest question first. Counts are students who had the question; a written answer still waiting for marking is not counted as right or wrong.', 'turgor-exam-engine') . '</p>';
+
+        $columns = QuestionAnalysis::columns();
+
+        echo '<table class="widefat striped"><thead><tr>';
+
+        foreach ($columns as $label) {
+            echo '<th scope="col">' . esc_html($label) . '</th>';
+        }
+
+        echo '</tr></thead><tbody>';
+
+        foreach ($rows as $row) {
+            echo '<tr>';
+
+            foreach (array_keys($columns) as $key) {
+                echo '<td>' . esc_html(self::analysisCell($key, $row)) . '</td>';
+            }
+
+            echo '</tr>';
+        }
+
+        echo '</tbody></table>';
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private static function analysisCell(string $key, array $row): string
+    {
+        $percent = static fn (string $count, string $pct): string => isset($row[$pct])
+            ? sprintf('%d (%s%%)', (int) $row[$count], self::number((float) $row[$pct]))
+            : (string) (int) $row[$count];
+
+        return match ($key) {
+            'correct'     => $percent('correct', 'pct_correct'),
+            'wrong'       => $percent('wrong', 'pct_wrong'),
+            'unanswered'  => $percent('unanswered', 'pct_unanswered'),
+            'avg_seconds' => isset($row['avg_seconds']) ? (string) (int) $row['avg_seconds'] : '—',
+            default       => isset($row[$key]) && is_scalar($row[$key]) ? (string) $row[$key] : '',
+        };
+    }
+
     private static function renderMarking(int $attemptId): void
     {
         global $wpdb;
@@ -553,7 +685,8 @@ final class Results
 
         printf('<p><a href="%s">&larr; %s</a></p>', esc_url(self::url()), esc_html__('All attempts', 'turgor-exam-engine'));
 
-        if ($attempt === null) {
+        // Someone else's attempt reads the same as one that is not there.
+        if ($attempt === null || ! ResultsScope::canAttempt($attemptId)) {
             echo '<p>' . esc_html__('That attempt does not exist.', 'turgor-exam-engine') . '</p>';
 
             return;
@@ -632,7 +765,7 @@ final class Results
         echo '</form>';
     }
 
-    private static function quizTitle(int $quizId, ?int $postId): string
+    public static function quizTitle(int $quizId, ?int $postId): string
     {
         $title = $postId === null ? '' : get_the_title($postId);
 

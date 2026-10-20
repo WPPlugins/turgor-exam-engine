@@ -35,6 +35,9 @@ final class Tables
     public static function questionAnswers(): string { return self::name('question_answers'); }
     public static function questionCategories(): string { return self::name('question_categories'); }
     public static function quizQuestions(): string   { return self::name('quiz_questions'); }
+    public static function quizPools(): string       { return self::name('quiz_pools'); }
+    public static function passages(): string        { return self::name('passages'); }
+    public static function assignmentSubmissions(): string { return self::name('assignment_submissions'); }
     public static function attempts(): string        { return self::name('attempts'); }
     public static function attemptSections(): string { return self::name('attempt_sections'); }
     public static function attemptAnswers(): string  { return self::name('attempt_answers'); }

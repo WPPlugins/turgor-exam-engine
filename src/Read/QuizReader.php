@@ -9,6 +9,7 @@ if (! defined('ABSPATH')) {
 
 use Turgor\LMS\Content\Types;
 use Turgor\LMS\Schema\Tables;
+use Turgor\LMS\Write\QuizPool;
 
 /**
  * The quizzes attached to a lesson.
@@ -96,13 +97,9 @@ final class QuizReader
      */
     public static function questionCount(int $quizId): int
     {
-        global $wpdb;
-
-        return (int) $wpdb->get_var($wpdb->prepare(
-            'SELECT COUNT(*) FROM %i WHERE quiz_id = %d',
-            Tables::quizQuestions(),
-            $quizId
-        ));
+        // Through QuizPool, which counts what a drawn section can give as well
+        // as the placed questions, so the intro matches the paper.
+        return QuizPool::questionCount($quizId);
     }
 
     /**

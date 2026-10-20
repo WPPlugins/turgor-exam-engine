@@ -127,6 +127,28 @@
 	});
 
 	list.addEventListener('click', function (event) {
+		var move = event.target.closest('[data-tg-q-up], [data-tg-q-down]');
+
+		// Up and down buttons: the way to reorder with a keyboard or a finger.
+		if (move) {
+			var step = move.closest('[data-tg-builder-step]');
+
+			if (!step) {
+				return;
+			}
+
+			if (move.hasAttribute('data-tg-q-up')) {
+				if (step.previousElementSibling) {
+					list.insertBefore(step, step.previousElementSibling);
+				}
+			} else if (step.nextElementSibling) {
+				list.insertBefore(step.nextElementSibling, step);
+			}
+
+			move.focus();
+			return;
+		}
+
 		var button = event.target.closest('[data-tg-builder-remove]');
 
 		if (!button) {
@@ -144,6 +166,17 @@
 	/* ---------------------------------------------------------------
 	   Adding
 	   --------------------------------------------------------------- */
+
+	function moveButton(attribute, label, glyph) {
+		var button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'button-link tg-builder__move';
+		button.setAttribute(attribute, '');
+		button.setAttribute('aria-label', label);
+		button.title = label;
+		button.textContent = glyph;
+		return button;
+	}
 
 	function addRow(question) {
 		var row = document.createElement('li');
@@ -192,6 +225,8 @@
 
 		row.appendChild(handle);
 		row.appendChild(name);
+		row.appendChild(moveButton('data-tg-q-up', config.strings.up, '↑'));
+		row.appendChild(moveButton('data-tg-q-down', config.strings.down, '↓'));
 
 		// The paper has sections: the new question gets the same picker as
 		// the rows PHP drew, cloned from its hidden template.
@@ -393,7 +428,7 @@
 		if (choice) {
 			// An essay has no rows at all: a student writes it, a teacher
 			// marks it.
-			choice.hidden = isCloze || current === 'essay';
+			choice.hidden = isCloze || current === 'essay' || current === 'true_false';
 
 			// CSS keys off this: a free-answer row is something typed, so
 			// it has no "Add image" button.

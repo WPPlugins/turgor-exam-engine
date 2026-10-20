@@ -503,3 +503,60 @@
 .tg-step-chrome:has(~ .tg-step-sticky .tg-step-sticky__button) .tg-step-chrome__complete {
 	display: none;
 }
+
+/* Assignment box under a lesson. */
+.tg-assignment {
+	margin: 1.5rem 0;
+	padding: 1rem;
+	border: 1px solid currentColor;
+	border-radius: 6px;
+}
+
+.tg-assignment textarea {
+	width: 100%;
+	max-width: 100%;
+}
+
+.tg-assignment__feedback {
+	margin: 0.5rem 0;
+	padding-left: 1rem;
+	border-left: 3px solid currentColor;
+}
+
+.tg-assignment__notice--error {
+	font-weight: 600;
+}
+
+.tg-assignment__title {
+	margin-top: 0;
+}
+
+.tg-assignment textarea {
+	min-height: 9em;
+	padding: 0.6em 0.75em;
+	border: 1px solid currentColor;
+	border-radius: 4px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+}
+
+.tg-assignment__submit {
+	padding: 0.7em 1.6em;
+	border: 1px solid currentColor;
+	border-radius: 4px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.tg-assignment__submit:hover,
+.tg-assignment__submit:focus-visible {
+	background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.tg-assignment textarea {
+	box-sizing: border-box;
+}

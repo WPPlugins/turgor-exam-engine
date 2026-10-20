@@ -17,6 +17,7 @@ use Turgor\LMS\Schema\Tables;
 use Turgor\LMS\Score\QuestionTypes;
 use Turgor\LMS\Write\QuizAttempt;
 use Turgor\LMS\Write\QuizSettings;
+use Turgor\LMS\Write\QuizWindow;
 
 /**
  * The thing that was missing: somewhere a student can actually sit a quiz.
@@ -78,6 +79,12 @@ final class QuizPlayer
 
     /** Out of attempts, and holding no open paper to resume. */
     public const EXHAUSTED = 'exhausted';
+
+    /** The quiz has a window and it has not opened yet. */
+    public const NOT_OPEN = 'not_open';
+
+    /** The quiz has a window and it has closed. */
+    public const CLOSED = 'closed';
 
     /** A quiz post with no imported quiz behind it. */
     public const NOT_IMPORTED = 'not_imported';
@@ -172,13 +179,26 @@ final class QuizPlayer
         // there is an attempt left.
         $availability = QuizAttempt::availability($userId, $quizId);
 
+        $state = $availability['can_sit'] ? self::READY : self::EXHAUSTED;
+
+        // Outside the window is a different reason from running out of attempts,
+        // and the student needs to be told which: one means come back at a time,
+        // the other means nothing will help.
+        if ($availability['window'] === QuizWindow::NOT_OPEN) {
+            $state = self::NOT_OPEN;
+        } elseif ($availability['window'] === QuizWindow::CLOSED && ! $availability['can_sit']) {
+            $state = self::CLOSED;
+        }
+
         return [
-            'state'        => $availability['can_sit'] ? self::READY : self::EXHAUSTED,
+            'state'        => $state,
             'quiz_id'      => $quizId,
             'open_attempt' => $availability['open_attempt'],
             'used'         => $availability['used'],
             'max'          => $availability['max'],
             'unsupported'  => [],
+            'opens_at'     => $availability['opens_at'],
+            'closes_at'    => $availability['closes_at'],
         ];
     }
 
@@ -455,6 +475,12 @@ final class QuizPlayer
      *
      * @param array{state:string, used:int, max:int|null} $state
      */
+    /** A stored UTC time as the site's own date and time. */
+    private static function when(string $utc): string
+    {
+        return wp_date(get_option('date_format') . ' ' . get_option('time_format'), (int) strtotime($utc . ' UTC'));
+    }
+
     private static function notice(array $state, int $quizPostId): string
     {
         $body = match ($state['state']) {
@@ -467,6 +493,26 @@ final class QuizPlayer
             self::LOCKED => CourseAccess::courseIdsForStep($quizPostId) === []
                 ? esc_html__('This quiz is not open to students yet.', 'turgor-exam-engine')
                 : esc_html__('This quiz is part of a course you are not enrolled on.', 'turgor-exam-engine'),
+
+            self::NOT_OPEN => esc_html(
+                $state['opens_at'] === null
+                    ? __('This quiz has not opened yet.', 'turgor-exam-engine')
+                    : sprintf(
+                        /* translators: %s: date and time the quiz opens */
+                        __('This quiz opens on %s.', 'turgor-exam-engine'),
+                        self::when((string) $state['opens_at'])
+                    )
+            ),
+
+            self::CLOSED => esc_html(
+                $state['closes_at'] === null
+                    ? __('This quiz has closed.', 'turgor-exam-engine')
+                    : sprintf(
+                        /* translators: %s: date and time the quiz closed */
+                        __('This quiz closed on %s.', 'turgor-exam-engine'),
+                        self::when((string) $state['closes_at'])
+                    )
+            ),
 
             self::EXHAUSTED => esc_html(
                 $state['max'] === null
@@ -598,6 +644,7 @@ final class QuizPlayer
             'passMark'     => __('Pass mark: %s%', 'turgor-exam-engine'),
             'timeUp'       => __('Time is up. Submitting your answers…', 'turgor-exam-engine'),
             'expired'      => __('Your time has run out. Submit to have what you answered marked.', 'turgor-exam-engine'),
+            'passage'      => __('Reading passage', 'turgor-exam-engine'),
             /* translators: %1$s: the current question's number, %2$s: total questions in the paper */
             'questionOf'   => __('Question %1$s of %2$s', 'turgor-exam-engine'),
             /* translators: %1$s: how many questions are answered so far, %2$s: total questions in the paper */

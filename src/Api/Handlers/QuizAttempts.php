@@ -12,6 +12,7 @@ use Turgor\LMS\Access\FreeCourseAccess;
 use Turgor\LMS\Read\PaperReader;
 use Turgor\LMS\Read\QuizReader;
 use Turgor\LMS\Write\QuizAttempt;
+use Turgor\LMS\Write\QuizWindow;
 use Throwable;
 use WP_Error;
 use WP_REST_Request;
@@ -90,6 +91,22 @@ final class QuizAttempts
         // the request was permitted, the state of the world refuses it, which
         // is the same distinction /lessons/{id}/complete already draws.
         if ($started === null) {
+            $availability = QuizAttempt::availability(get_current_user_id(), $quizId);
+
+            // Outside the quiz's window is its own answer, so the app can say
+            // when it opens instead of claiming the student is out of attempts.
+            if ($availability['window'] !== QuizWindow::OPEN) {
+                return new WP_Error(
+                    $availability['window'] === QuizWindow::NOT_OPEN ? 'tg_quiz_not_open' : 'tg_quiz_closed',
+                    $availability['window'] === QuizWindow::NOT_OPEN ? 'This quiz has not opened yet.' : 'This quiz has closed.',
+                    [
+                        'status'    => 409,
+                        'opens_at'  => $availability['opens_at'],
+                        'closes_at' => $availability['closes_at'],
+                    ]
+                );
+            }
+
             return new WP_Error(
                 'tg_attempt_limit_reached',
                 'You have used all of your attempts at this quiz.',

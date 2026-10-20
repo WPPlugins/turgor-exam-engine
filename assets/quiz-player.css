@@ -1372,3 +1372,29 @@ html:has(body.tg-quiz-focus) {
 .tg-quiz__score {
 	font-size: 1.6em;
 }
+
+/* A reading passage shared by several questions, above each of them. */
+.tg-quiz__passage {
+	margin: 0 0 1rem;
+	padding: 0.75rem 1rem;
+	border: 1px solid currentColor;
+	border-radius: 6px;
+	background: rgba(127, 127, 127, 0.08);
+}
+
+.tg-quiz__passage-title {
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.tg-quiz__passage-text {
+	max-width: 100%;
+	max-height: 24rem;
+	margin-top: 0.5rem;
+	overflow: auto;
+}
+
+.tg-quiz__passage-text img {
+	max-width: 100%;
+	height: auto;
+}

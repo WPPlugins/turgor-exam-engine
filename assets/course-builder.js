@@ -451,6 +451,78 @@
 		});
 	}
 
+
+	/* ------------------------------------------------------ connector lines */
+
+	/**
+	 * Draws the tree lines down the left of every row.
+	 *
+	 * For each level from 1 up to the row's own depth, a column says whether
+	 * the line at that level carries on past this row (a following row at that
+	 * same level before anything shallower), and for the row's own level
+	 * whether it is a tee (more siblings below) or an elbow (the last one).
+	 * Counted from the visible rows after every change, like the tally.
+	 */
+	function drawGuides() {
+		var all = rows().filter(function (row) {
+			return !row.classList.contains('is-hidden');
+		});
+
+		all.forEach(function (row, index) {
+			var depth = depthOf(row);
+			var kinds = [];
+
+			for (var level = 1; level <= depth; level++) {
+				var continues = false;
+
+				for (var next = index + 1; next < all.length; next++) {
+					var nextDepth = depthOf(all[next]);
+
+					if (nextDepth < level) {
+						break;
+					}
+
+					if (nextDepth === level) {
+						continues = true;
+						break;
+					}
+				}
+
+				kinds.push(level < depth ? (continues ? 'pass' : 'none') : (continues ? 'tee' : 'elbow'));
+			}
+
+			var signature = kinds.join(',');
+			var box = null;
+
+			for (var child = row.firstElementChild; child; child = child.nextElementSibling) {
+				if (child.classList && child.classList.contains('tg-row__guides')) {
+					box = child;
+					break;
+				}
+			}
+
+			if (!box) {
+				box = document.createElement('span');
+				box.className = 'tg-row__guides';
+				box.setAttribute('aria-hidden', 'true');
+				row.insertBefore(box, row.firstChild);
+			}
+
+			if (box.getAttribute('data-sig') === signature) {
+				return;
+			}
+
+			box.setAttribute('data-sig', signature);
+			box.textContent = '';
+
+			kinds.forEach(function (kind) {
+				var cell = document.createElement('span');
+				cell.className = 'tg-g tg-g--' + kind;
+				box.appendChild(cell);
+			});
+		});
+	}
+
 	/* ------------------------------------------------------------- refresh */
 
 	function refresh() {
@@ -468,6 +540,7 @@
 		applyCollapse();
 		applyFilter();
 		syncLibrary();
+		drawGuides();
 
 		if (empty) {
 			empty.hidden = tree.querySelector('[data-tg-row]') !== null;
@@ -566,8 +639,14 @@
 		// the browser refuses the drop entirely.
 		event.preventDefault();
 
+		if (ghost && !ghost.parentNode) {
+			dragStartX = event.clientX;
+			tree.appendChild(ghost);
+		}
+
 		reposition(event);
 		relevel(event);
+		drawGuides();
 	});
 
 	/** Moves the dragged block above or below the row under the pointer. */
@@ -733,6 +812,10 @@
 
 	tree.addEventListener('drop', function (event) {
 		event.preventDefault();
+
+		if (ghost && ghost.parentNode && !ghostDropped) {
+			keepGhost();
+		}
 	});
 
 	/* ------------------------------------------------------- free samples */
@@ -1496,6 +1579,7 @@
 		var item = document.createElement('li');
 		item.className = 'tg-side__item';
 		item.setAttribute('data-tg-item', '');
+		item.setAttribute('draggable', 'true');
 		item.setAttribute('data-id', data.id);
 		item.setAttribute('data-title', String(data.title).toLowerCase());
 
@@ -1812,6 +1896,142 @@
 
 		return input;
 	}
+
+	/* ------------------------------------------ drag from the library to the tree */
+
+	/**
+	 * An item dragged in from the Add content panel becomes a row the moment
+	 * the pointer enters the tree, and from then on it is moved by exactly the
+	 * code that moves a row already there: up and down by the pointer, left
+	 * and right to change level, and only into places its type may go. Dropping
+	 * it keeps it; letting go anywhere else removes it again.
+	 */
+	var ghost = null;
+	var ghostDropped = false;
+	var ghostMessage = '';
+
+	function endGhost() {
+		if (ghost && !ghostDropped && ghost.parentNode) {
+			ghost.parentNode.removeChild(ghost);
+		}
+
+		ghost = null;
+		ghostDropped = false;
+		dragging = null;
+		draggingBlock = [];
+		snapshot = null;
+
+		tree.classList.remove('is-receiving');
+		refresh();
+
+		// After the refresh, which rewrites the hint under the panel.
+		if (sideHint && ghostMessage) {
+			sideHint.textContent = ghostMessage;
+		}
+
+		ghostMessage = '';
+	}
+
+	/** The row the ghost ended up inside, checked against what may hold it. */
+	function keepGhost() {
+		var type = typeOf(ghost);
+		var id = ghost.getAttribute('data-id');
+		var parent = parentOf(ghost);
+		var problem = '';
+
+		if (!mayHold(parent ? typeOf(parent) : 'root', type)) {
+			problem = type === 'topic'
+				? (L10N.dropNeedsLesson || 'A sub-lesson goes inside a lesson. Drop it on or under a lesson.')
+				: (L10N.dropNotHere || 'It cannot go there.');
+		} else if (type === 'quiz') {
+			var lesson = ancestorOf(parent, ['lesson']);
+
+			if (lesson && alreadyInLesson(lesson, 'quiz', id)) {
+				problem = (L10N.alreadyIn || 'Already in that lesson, skipped: %s').replace('%s', titleOf(ghost));
+			} else if (!lesson && rows().some(function (other) {
+				return other !== ghost && isCourseQuiz(other) && other.getAttribute('data-id') === String(id);
+			})) {
+				problem = (L10N.alreadyInCourse || 'Already in the course, skipped: %s').replace('%s', titleOf(ghost));
+			}
+		}
+
+		if (problem) {
+			ghost.parentNode.removeChild(ghost);
+
+			ghostMessage = problem;
+			ghostDropped = true;
+
+			return;
+		}
+
+		ghostDropped = true;
+		ghost.classList.remove('is-dragging', 'is-ghost');
+		makeDraggable(ghost);
+
+		if (sideHint) {
+			sideHint.textContent = '';
+		}
+
+		select(ghost);
+	}
+
+	if (side) {
+		side.addEventListener('dragstart', function (event) {
+			var item = event.target.closest ? event.target.closest('[data-tg-item]') : null;
+
+			if (!item) {
+				return;
+			}
+
+			var box = item.querySelector('[data-tg-side-check]');
+
+			if (box && box.disabled) {
+				event.preventDefault();
+				return;
+			}
+
+			var list = item.closest('[data-tg-side-list]');
+			var type = list ? list.getAttribute('data-tg-side-list') : sideType;
+			var id = item.getAttribute('data-id');
+			var name = item.querySelector('.tg-side__name');
+
+			ghost = buildRow({
+				type: type,
+				id: id,
+				title: name ? name.textContent : '',
+				depth: 0,
+				href: 'post.php?post=' + encodeURIComponent(id) + '&action=edit'
+			});
+			ghost.classList.add('is-dragging', 'is-ghost');
+			ghostDropped = false;
+
+			dragging = ghost;
+			draggingBlock = [ghost];
+			dragStartX = 0;
+			snapshot = null;
+
+			tree.classList.add('is-receiving');
+
+			if (event.dataTransfer) {
+				event.dataTransfer.effectAllowed = 'copyMove';
+				event.dataTransfer.setData('text/plain', String(id));
+			}
+		});
+
+		side.addEventListener('dragend', function () {
+			if (ghost) {
+				endGhost();
+			}
+		});
+	}
+
+	tree.addEventListener('dragenter', function (event) {
+		if (ghost && !ghost.parentNode) {
+			// The pointer is where "no level change" is measured from.
+			dragStartX = event.clientX;
+			tree.appendChild(ghost);
+		}
+	});
 
 	rows().forEach(makeDraggable);
 	refresh();

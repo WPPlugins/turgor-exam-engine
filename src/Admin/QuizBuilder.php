@@ -11,12 +11,15 @@ use Throwable;
 use Turgor\LMS\Assets;
 use Turgor\LMS\Content\Types;
 use Turgor\LMS\Read\PaperReader;
+use Turgor\LMS\Read\QuestionCategories;
 use Turgor\LMS\Read\QuestionSearch;
 use Turgor\LMS\Render\Kses;
 use Turgor\LMS\Score\QuestionTypes;
 use Turgor\LMS\Write\QuestionWriter;
+use Turgor\LMS\Write\QuizPool;
 use Turgor\LMS\Write\QuizSettings;
 use Turgor\LMS\Write\QuizStructure;
+use Turgor\LMS\Write\QuizWindow;
 use WP_Post;
 
 /**
@@ -110,6 +113,7 @@ final class QuizBuilder
 
         wp_enqueue_style('turgee-course-builder', $base . 'course-builder.css', [], Assets::version('course-builder.css'));
         wp_enqueue_script('turgee-quiz-builder', $base . 'quiz-builder.js', [], Assets::version('quiz-builder.js'), true);
+        CourseBuilder::enqueueGuard();
         CourseBuilder::enqueuePaneOpener();
 
         wp_localize_script('turgee-quiz-builder', 'turgeeQuizBuilder', [
@@ -127,6 +131,8 @@ final class QuizBuilder
                 'failed'    => __('Search failed. Please try again.', 'turgor-exam-engine'),
                 'add'       => __('Add', 'turgor-exam-engine'),
                 'remove'    => __('Remove', 'turgor-exam-engine'),
+                'up'        => __('Move up', 'turgor-exam-engine'),
+                'down'      => __('Move down', 'turgor-exam-engine'),
                 'edit'      => __('Edit', 'turgor-exam-engine'),
                 'short'     => __('Type at least two characters.', 'turgor-exam-engine'),
             ],
@@ -169,7 +175,7 @@ final class QuizBuilder
             printf(
                 '<p class="tg-builder__note">%s</p>',
                 esc_html__(
-                    'This is a new quiz. It will be set up for the quiz engine when you update it.',
+                    'This is a new quiz. Add questions below, or write new ones, then press Publish or Save draft. Nothing is saved until you do.',
                     'turgor-exam-engine'
                 )
             );
@@ -182,8 +188,11 @@ final class QuizBuilder
 
         $sections = $quizId > 0 ? QuizStructure::sections($quizId) : [];
 
+        // Sections can be named on a new quiz too; they are saved with it.
+        self::renderSections($sections);
+
         if ($quizId > 0) {
-            self::renderSections($sections);
+            self::renderPools($quizId, $sections);
         }
 
         $chosen    = $quizId > 0 ? QuizStructure::questionIds($quizId) : [];
@@ -297,6 +306,7 @@ final class QuizBuilder
         self::renderShuffleRow($quizId);
         self::renderNegativeMarkingRow($quizId);
         self::renderOpenToAllRow($quizId);
+        self::renderWindowRow($quizId);
 
         echo '</fieldset>';
     }
@@ -346,6 +356,32 @@ final class QuizBuilder
             checked($quizId > 0 && QuizStructure::openToAll($quizId), true, false),
             esc_html__('Open to every signed-in student', 'turgor-exam-engine'),
             esc_html__('For a standalone mock test: anyone signed in can take it from its own page, without a course or an enrolment. Leave off for a quiz that should only open inside its course.', 'turgor-exam-engine')
+        );
+    }
+
+    /**
+     * When the quiz opens and closes. Entered in the site's timezone, stored in
+     * UTC (Write\QuizWindow). Blank means no limit at that end.
+     */
+    private static function renderWindowRow(int $quizId): void
+    {
+        $window = $quizId > 0
+            ? QuizWindow::forUser(0, $quizId)
+            : ['opens_at' => null, 'closes_at' => null];
+
+        printf(
+            '<p class="tg-quiz-settings__row"><label>%1$s <input type="datetime-local" name="turgee_quiz_opens_at" value="%2$s"></label> '
+                . '<label>%3$s <input type="datetime-local" name="turgee_quiz_closes_at" value="%4$s"></label><br>'
+                . '<span class="description">%5$s</span></p>',
+            esc_html__('Opens', 'turgor-exam-engine'),
+            esc_attr(QuizWindow::utcToLocalInput($window['opens_at'])),
+            esc_html__('Closes', 'turgor-exam-engine'),
+            esc_attr(QuizWindow::utcToLocalInput($window['closes_at'])),
+            esc_html(sprintf(
+                /* translators: %s: the site's timezone, e.g. Asia/Kolkata */
+                __('For a live test. Times are in your site\'s timezone (%s). Nobody can start the quiz outside this window, and anyone still sitting it when it closes is stopped then. Leave blank for no limit.', 'turgor-exam-engine'),
+                wp_timezone_string()
+            ))
         );
     }
 
@@ -595,6 +631,8 @@ final class QuizBuilder
             '<li class="tg-builder__step" data-tg-builder-step data-id="%1$d">'
             . '<span class="tg-builder__handle" aria-hidden="true">&#8942;&#8942;</span>'
             . '<span class="tg-builder__name">%2$s%3$s%4$s</span>'
+            . '<button type="button" class="button-link tg-builder__move" data-tg-q-up aria-label="%10$s" title="%10$s">&uarr;</button>'
+            . '<button type="button" class="button-link tg-builder__move" data-tg-q-down aria-label="%11$s" title="%11$s">&darr;</button>'
             . '%9$s'
             . '<a class="tg-builder__edit" href="%7$s" target="_blank" rel="noopener">%8$s</a>'
             . '<button type="button" class="button-link tg-builder__remove" data-tg-builder-remove>%5$s</button>'
@@ -610,7 +648,9 @@ final class QuizBuilder
             esc_attr(self::FIELD),
             esc_url(QuestionBank::editUrl((int) $question['id'])),
             esc_html__('Edit', 'turgor-exam-engine'),
-            $sections === [] ? '' : self::sectionSelect($sections, $sectionId, (int) $question['id'])
+            $sections === [] ? '' : self::sectionSelect($sections, $sectionId, (int) $question['id']),
+            esc_attr__('Move up', 'turgor-exam-engine'),
+            esc_attr__('Move down', 'turgor-exam-engine')
         );
     }
 
@@ -817,6 +857,15 @@ final class QuizBuilder
         if ($settings !== null) {
             QuizStructure::setOpenToAll($quizId, isset($_POST['turgee_quiz_open_to_all']));
 
+            $opensAt  = isset($_POST['turgee_quiz_opens_at']) ? QuizWindow::localToUtc(sanitize_text_field(wp_unslash($_POST['turgee_quiz_opens_at']))) : null;
+            $closesAt = isset($_POST['turgee_quiz_closes_at']) ? QuizWindow::localToUtc(sanitize_text_field(wp_unslash($_POST['turgee_quiz_closes_at']))) : null;
+
+            try {
+                QuizWindow::set($quizId, $opensAt, $closesAt);
+            } catch (\InvalidArgumentException $e) {
+                $problems[] = __('The quiz must close after it opens, so the opening and closing times were not saved.', 'turgor-exam-engine');
+            }
+
             QuizStructure::setNegativeMarking(
                 $quizId,
                 isset($_POST['turgee_quiz_negative_marking']),
@@ -824,6 +873,17 @@ final class QuizBuilder
                     ? (float) sanitize_text_field(wp_unslash($_POST['turgee_quiz_negative_rate'])) / 100
                     : 0.0
             );
+        }
+
+        // After the sections, so a pool can point at a section saved just now.
+        // Only when the pools box was on the form: a Quick Edit must not clear them.
+        if (isset($_POST['turgee_quiz_pools_posted'])) {
+            $problems = array_merge($problems, self::savePools(
+                $quizId,
+                isset($_POST['turgee_quiz_pools']) && is_array($_POST['turgee_quiz_pools'])
+                    ? map_deep(wp_unslash($_POST['turgee_quiz_pools']), 'sanitize_text_field')
+                    : []
+            ));
         }
 
         if (isset($_POST['turgee_quiz_sections_posted'])) {
@@ -894,6 +954,112 @@ final class QuizBuilder
      * @param array<int|string, mixed> $posted turgee_quiz_sections, in screen order.
      * @return list<string> What could not be saved.
      */
+    /**
+     * @param array<int, mixed> $posted
+     * @return string[] Problems to show; empty when saved.
+     */
+    private static function savePools(int $quizId, array $posted): array
+    {
+        $pools = [];
+
+        foreach ($posted as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $pools[] = [
+                'section_id'  => absint($row['section_id'] ?? 0),
+                'category_id' => absint($row['category_id'] ?? 0),
+                'pick_count'  => absint($row['pick_count'] ?? 0),
+            ];
+        }
+
+        try {
+            QuizPool::save($quizId, $pools);
+        } catch (\InvalidArgumentException $e) {
+            return [sprintf(
+                /* translators: %s: the problem */
+                __('Random questions were not saved: %s', 'turgor-exam-engine'),
+                $e->getMessage()
+            )];
+        }
+
+        PaperReader::forgetQuiz($quizId);
+
+        return [];
+    }
+
+    /**
+     * "Random questions": a section that draws N questions from one category of
+     * the bank, a different paper for every student (Write\QuizPool).
+     *
+     * @param list<array{id:int, title:string, position:int, time_limit:?int}> $sections
+     */
+    private static function renderPools(int $quizId, array $sections): void
+    {
+        $categories = QuestionCategories::all();
+        $pools      = QuizPool::forQuiz($quizId);
+        $pools[]    = ['section_id' => 0, 'category_id' => 0, 'pick_count' => 0];
+
+        echo '<fieldset class="tg-quiz-settings tg-quiz-pools"><legend>' . esc_html__('Random questions', 'turgor-exam-engine') . '</legend>';
+        echo '<p class="description">' . esc_html__('Instead of placing questions by hand, a section can draw a number of questions at random from one category of the question bank. Every student gets a different paper. A section that draws replaces the questions placed in it. If the category has fewer questions than you ask for, every one of them is used.', 'turgor-exam-engine') . '</p>';
+        echo '<input type="hidden" name="turgee_quiz_pools_posted" value="1">';
+
+        foreach ($pools as $index => $pool) {
+            $sectionOptions = '<option value="0"' . selected($pool['section_id'], 0, false) . '>' . esc_html__('Whole paper (no section)', 'turgor-exam-engine') . '</option>';
+
+            foreach ($sections as $section) {
+                $sectionOptions .= sprintf(
+                    '<option value="%d"%s>%s</option>',
+                    (int) $section['id'],
+                    selected($pool['section_id'], (int) $section['id'], false),
+                    esc_html($section['title'])
+                );
+            }
+
+            $categoryOptions = '<option value="0">' . esc_html__('No random questions', 'turgor-exam-engine') . '</option>';
+
+            foreach ($categories as $id => $name) {
+                $categoryOptions .= sprintf('<option value="%d"%s>%s</option>', (int) $id, selected($pool['category_id'], (int) $id, false), esc_html($name));
+            }
+
+            $note = '';
+
+            if ($pool['category_id'] > 0) {
+                $available = QuizPool::available($quizId, $pool['category_id']);
+                $note      = $available < $pool['pick_count']
+                    ? sprintf(
+                        /* translators: 1: questions available, 2: questions asked for */
+                        __('Only %1$d questions are available, so students get %1$d, not %2$d.', 'turgor-exam-engine'),
+                        $available,
+                        $pool['pick_count']
+                    )
+                    : sprintf(
+                        /* translators: %d: questions available in the category */
+                        __('%d available.', 'turgor-exam-engine'),
+                        $available
+                    );
+            }
+
+            printf(
+                '<p class="tg-quiz-settings__row"><label>%1$s <select name="turgee_quiz_pools[%2$d][category_id]">%3$s</select></label> '
+                . '<label>%4$s <input type="number" min="0" max="500" class="small-text" name="turgee_quiz_pools[%2$d][pick_count]" value="%5$s"></label> '
+                . '<label>%6$s <select name="turgee_quiz_pools[%2$d][section_id]">%7$s</select></label> '
+                . '<span class="description">%8$s</span></p>',
+                esc_html__('Draw from', 'turgor-exam-engine'),
+                (int) $index,
+                $categoryOptions, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from esc_html() and selected() above
+                esc_html__('how many', 'turgor-exam-engine'),
+                $pool['pick_count'] > 0 ? (int) $pool['pick_count'] : '',
+                esc_html__('into', 'turgor-exam-engine'),
+                $sectionOptions, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from esc_html() and selected() above
+                esc_html($note)
+            );
+        }
+
+        echo '</fieldset>';
+    }
+
     private static function saveSections(int $quizId, array $posted): array
     {
         $rows     = [];

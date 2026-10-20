@@ -263,10 +263,10 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 
-	/* Stacked, the guide leads rather than trailing a long page. */
+	/* Stacked, the rail follows the page: it holds the Pro card, which must
+	   not sit above the checklist. */
 	.tg-layout__rail {
 		position: static;
-		order: -1;
 		grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
 		align-items: start;
 	}
@@ -751,4 +751,24 @@
 	padding-top: 0.9em;
 	border-top: 1px solid var(--tg-line, #e2e4e7);
 	font-size: 13px;
+}
+
+/* Folded sections of the overview: the tour, Free vs Pro and the shortcodes. */
+.tg-fold {
+	margin: 1.25em 0;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+	padding: 0 1em;
+}
+
+.tg-fold > summary {
+	cursor: pointer;
+	padding: 0.9em 0;
+	font-weight: 600;
+}
+
+.tg-fold[open] > summary {
+	border-bottom: 1px solid #dcdcde;
+	margin-bottom: 1em;
 }

@@ -85,6 +85,31 @@ final class QuestionPoints
     }
 
     /**
+     * What an attempt's OWN questions award and cost, under this quiz's
+     * negative-marking settings. For an attempt with a stored paper, where the
+     * questions are not the quiz's fixed list.
+     *
+     * @param int[] $questionIds
+     * @return array<int, array{award:float, penalty:float, source:string}>
+     */
+    public static function forQuizQuestions(int $quizId, array $questionIds): array
+    {
+        global $wpdb;
+
+        $quiz = $wpdb->get_row($wpdb->prepare(
+            'SELECT negative_marking, negative_rate FROM %i WHERE id = %d',
+            Tables::quizzes(),
+            $quizId
+        ));
+
+        return self::forQuestions(
+            $questionIds,
+            $quiz !== null && (int) $quiz->negative_marking === 1,
+            $quiz === null ? 0.0 : (float) $quiz->negative_rate
+        );
+    }
+
+    /**
      * @param int[] $questionIds
      * @return array<int, array{award:float, penalty:float, source:string}>
      */

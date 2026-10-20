@@ -63,7 +63,87 @@
 	function html(node, markup) {
 		node.innerHTML = markup === null || markup === undefined ? '' : String(markup);
 
+		typeset(node);
+
 		return node;
+	}
+
+	/**
+	 * Formulae. A question can contain LaTeX between \( and \) (inline), or
+	 * between \[ and \] or $$ and $$ (on its own line). A single $ is NOT a
+	 * delimiter, so a price in a question stays a price.
+	 *
+	 * KaTeX is a local copy (assets/vendor/katex/), fetched the first time a
+	 * formula turns up and never for a paper without one. Until it arrives the
+	 * LaTeX shows as typed, which is readable; a failure to load leaves it so.
+	 */
+	var MATH = /\$\$|\\\(|\\\[/;
+	var mathWaiting = [];
+	var mathState = 'idle';
+
+	function typeset(node) {
+		if (!MATH.test(node.textContent || '')) {
+			return;
+		}
+
+		if (window.renderMathInElement) {
+			renderMath(node);
+
+			return;
+		}
+
+		mathWaiting.push(node);
+		loadMath();
+	}
+
+	function renderMath(node) {
+		try {
+			window.renderMathInElement(node, {
+				delimiters: [
+					{ left: '$$', right: '$$', display: true },
+					{ left: '\\[', right: '\\]', display: true },
+					{ left: '\\(', right: '\\)', display: false }
+				],
+				throwOnError: false
+			});
+		} catch (error) {
+			// Leave the LaTeX as typed.
+		}
+	}
+
+	function loadMath() {
+		var urls = window.turgeeMath;
+
+		if (mathState !== 'idle' || !urls) {
+			return;
+		}
+
+		mathState = 'loading';
+
+		var link = document.createElement('link');
+
+		link.rel = 'stylesheet';
+		link.href = urls.css;
+		document.head.appendChild(link);
+
+		function script(src, done) {
+			var tag = document.createElement('script');
+
+			tag.src = src;
+			tag.onload = done;
+			tag.onerror = function () {
+				mathState = 'failed';
+				mathWaiting = [];
+			};
+			document.head.appendChild(tag);
+		}
+
+		script(urls.js, function () {
+			script(urls.auto, function () {
+				mathState = 'ready';
+				mathWaiting.splice(0).forEach(renderMath);
+			});
+		});
 	}
 
 	function format(template, values) {
@@ -337,6 +417,7 @@
 				self.loadFlags();
 				self.startClock();
 				self.bindKeys();
+				self.guardAnswers();
 				self.draw();
 			})
 			.catch(function (error) {
@@ -996,6 +1077,28 @@
 		}
 	};
 
+	/**
+	 * The reading text a question sits under, drawn above that question. It is
+	 * repeated on every question that shares it: a student answering the fourth
+	 * question of a comprehension set should not have to scroll back for the text.
+	 * Collapsible, so a long one can be folded out of the way.
+	 */
+	function passageBlock(passages, id, label) {
+		var passage = passages && id ? passages[id] : null;
+
+		if (!passage) {
+			return null;
+		}
+
+		var box = el('details', 'tg-quiz__passage');
+
+		box.open = true;
+		box.appendChild(el('summary', 'tg-quiz__passage-title', passage.title || label));
+		box.appendChild(html(el('div', 'tg-quiz__passage-text'), passage.text));
+
+		return box;
+	}
+
 	Player.prototype.question = function (question, number) {
 		var self = this;
 		var item = el('li', 'tg-quiz__question');
@@ -1034,6 +1137,12 @@
 		head.appendChild(flag);
 
 		item.appendChild(head);
+
+		var passage = passageBlock(this.paper.passages, question.passage_id, this.text.passage);
+
+		if (passage) {
+			item.appendChild(passage);
+		}
 
 		if (titleAddsSomething(question)) {
 			item.appendChild(el('h3', 'tg-quiz__question-title', question.title));
@@ -1588,6 +1697,72 @@
 	};
 
 	/**
+	 * Two guards for a student on a poor connection.
+	 *
+	 * When the connection comes back, answers that failed are sent at once
+	 * rather than after the next backoff pause. And closing the tab with an
+	 * answer not yet saved asks first - the browser's own wording, since a page
+	 * cannot set it.
+	 *
+	 * Bound once per player; both stop mattering the moment the paper is
+	 * submitted, because nothing is then waiting.
+	 */
+	Player.prototype.guardAnswers = function () {
+		var self = this;
+
+		if (this.guarded) {
+			return;
+		}
+
+		this.guarded = true;
+
+		window.addEventListener('online', function () {
+			if (self.submitting || self.result) {
+				return;
+			}
+
+			self.unsaved().forEach(function (id) {
+				var state = self.saves[id];
+
+				if (state.retryTimer) {
+					window.clearTimeout(state.retryTimer);
+					state.retryTimer = null;
+				}
+
+				state.retries = 0;
+				self.flush(id);
+			});
+		});
+
+		window.addEventListener('beforeunload', function (event) {
+			if (self.result || !self.hasUnsavedAnswers()) {
+				return;
+			}
+
+			event.preventDefault();
+			event.returnValue = '';
+		});
+	};
+
+	/**
+	 * An answer that has not reached the server: waiting out its short
+	 * debounce, or failed and waiting to be retried.
+	 */
+	Player.prototype.hasUnsavedAnswers = function () {
+		for (var id in this.saves) {
+			if (Object.prototype.hasOwnProperty.call(this.saves, id)) {
+				var state = this.saves[id];
+
+				if (state.timer || state.next || state.failed) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	};
+
+	/**
 	 * Questions whose latest answer has still not reached the server.
 	 */
 	Player.prototype.unsaved = function () {
@@ -2030,6 +2205,8 @@
 		var list = el('ol', 'tg-quiz__questions tg-quiz__questions--review');
 
 		for (var i = 0; i < review.questions.length; i++) {
+			this.reviewPassages = review.passages;
+
 			var row = this.reviewQuestion(review.questions[i], i + 1, review.questions.length);
 
 			row.setAttribute('data-question', review.questions[i].id);
@@ -2215,6 +2392,12 @@
 		head.appendChild(el('span', 'tg-quiz__awarded', question.points_awarded + ' / ' + question.points));
 
 		item.appendChild(head);
+
+		var passage = passageBlock(this.reviewPassages, question.passage_id, this.text.passage);
+
+		if (passage) {
+			item.appendChild(passage);
+		}
 
 		if (titleAddsSomething(question)) {
 			item.appendChild(el('h3', 'tg-quiz__question-title', question.title));

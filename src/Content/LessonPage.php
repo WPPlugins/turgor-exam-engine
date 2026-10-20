@@ -8,9 +8,11 @@ if (! defined('ABSPATH')) {
 }
 
 use Turgor\LMS\Access\CourseAccess;
+use Turgor\LMS\Access\Drip;
 use Turgor\LMS\Access\FreeCourseAccess;
 use Turgor\LMS\Assets;
 use Turgor\LMS\Read\LessonVideoReader;
+use Turgor\LMS\Render\AssignmentForm;
 use Turgor\LMS\Render\Kses;
 use Turgor\LMS\Render\LessonVideoPlayer;
 use Turgor\LMS\Render\LessonVideoTag;
@@ -205,6 +207,7 @@ final class LessonPage
             . self::protect($content, $userId)
             . Kses::html(
                 StepContents::html($stepId, $courseId, $userId)
+                . AssignmentForm::html($stepId, $userId)
                 . StepChrome::html($courseId, $stepId, $userId)
                 . $appended
                 . StepChrome::stickyBar($courseId, $stepId, $userId)
@@ -260,6 +263,18 @@ final class LessonPage
             );
 
             return '<div class="tg-locked tg-locked--orphan"><p>' . esc_html($message) . '</p></div>';
+        }
+
+        // Enrolled, but the lesson is on a drip schedule: say when it opens
+        // rather than telling someone with access that they have none.
+        $opens = $userId > 0 ? Drip::nextRelease($userId, $stepId) : null;
+
+        if ($opens !== null && $opens > time()) {
+            return '<div class="tg-locked tg-locked--drip"><p>' . esc_html(sprintf(
+                /* translators: %s: the date and time the lesson opens */
+                __('This lesson opens on %s.', 'turgor-exam-engine'),
+                wp_date(get_option('date_format') . ' ' . get_option('time_format'), $opens)
+            )) . '</p></div>';
         }
 
         $message = $userId > 0

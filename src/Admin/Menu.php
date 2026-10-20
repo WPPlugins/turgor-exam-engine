@@ -226,6 +226,15 @@ final class Menu
         );
 
         add_submenu_page(
+            self::SLUG,
+            __('Assignments', 'turgor-exam-engine'),
+            __('Assignments', 'turgor-exam-engine'),
+            AssignmentsPage::CAPABILITY,
+            AssignmentsPage::SLUG,
+            [AssignmentsPage::class, 'render']
+        );
+
+        add_submenu_page(
             // Pro's Admin\NestedMenu shows this page as a flyout under
             // Quizzes; without Pro it is a row of its own.
             class_exists('Turgor\\LMS\\Pro\\Admin\\NestedMenu') ? '' : self::SLUG,
@@ -499,7 +508,7 @@ final class Menu
                 'icon'  => 'dashboard',
                 'title' => __('Course builder', 'turgor-exam-engine'),
                 'free'  => __(
-                    'Courses, lessons and topics in a drag-and-drop outline, with prerequisites and completion rules you set per course, and a course grid for any page.',
+                    'Courses, lessons and sub-lessons in a drag-and-drop outline, with prerequisites and completion rules you set per course, and a course grid for any page.',
                     'turgor-exam-engine'
                 ),
             ],
@@ -608,7 +617,7 @@ final class Menu
             ['[turgee_quiz_results]', __('The signed-in student\'s quiz scores over time, as a chart.', 'turgor-exam-engine')],
             ['[turgee_course_progress course_id="123"]', __('A course\'s progress bar for the signed-in student.', 'turgor-exam-engine')],
             ['[turgee_course_content course_id="123"]', __('A course\'s lessons and quizzes, with what is done and what is locked.', 'turgor-exam-engine')],
-            ['[turgee_breadcrumbs]', __('Course > Lesson > Topic > Quiz trail on those pages.', 'turgor-exam-engine')],
+            ['[turgee_breadcrumbs]', __('Course > Lesson > Sub-lesson > Quiz trail on those pages.', 'turgor-exam-engine')],
             ['[turgee_login]', __('Sign-in, sign-up, lost-password and reset-password screens.', 'turgor-exam-engine')],
             ['[turgee_login_button]', __('A Sign in / Create account button that opens the sign-in popup.', 'turgor-exam-engine')],
             ['[turgee_profile]', __('The signed-in student\'s profile: quiz stats, activity, their courses with progress, and scores over time.', 'turgor-exam-engine')],
@@ -719,7 +728,7 @@ final class Menu
             ],
             __('Building courses', 'turgor-exam-engine') => [
                 [
-                    __('Courses, lessons and topics', 'turgor-exam-engine'),
+                    __('Courses, lessons and sub-lessons', 'turgor-exam-engine'),
                     __('A drag-and-drop outline, with prerequisites and completion rules.', 'turgor-exam-engine'),
                     true,
                 ],
@@ -1296,8 +1305,21 @@ final class Menu
         echo '<div class="tg-layout"><div class="tg-layout__main">';
 
         self::renderHero();
+
+        // WHAT TO DO NEXT COMES BEFORE WHAT THE PRODUCT IS. A new admin sees
+        // their checklist and the four steps first; the feature tour, the
+        // Free-against-Pro comparison and the shortcode list are folded below
+        // for whoever wants them.
+        Onboarding::render();
+        self::renderGettingStarted();
+
+        echo '<details class="tg-fold"><summary>' . esc_html__('What Turgor Exam Engine does', 'turgor-exam-engine') . '</summary>';
         self::renderWelcome();
+        echo '</details>';
+
+        echo '<details class="tg-fold"><summary>' . esc_html__('Shortcodes and blocks', 'turgor-exam-engine') . '</summary>';
         self::renderShortcodes();
+        echo '</details>';
 
         // THE MISSING-SNAPSHOT NOTICE LIVED HERE AND IS GONE ON PURPOSE.
         //
@@ -1355,7 +1377,6 @@ final class Menu
         // main column in the markup, so a screen reader meets what the
         // plugin does before how to drive it.
         echo '<aside class="tg-layout__rail">';
-        self::renderGettingStarted();
         self::renderBuyCard();
         echo '</aside></div>';
 

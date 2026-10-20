@@ -154,6 +154,15 @@ final class CourseBuilder
         wp_localize_script('turgee-course-builder', 'turgeeBuilderL10n', self::labels());
 
         self::enqueuePaneOpener();
+        self::enqueueGuard();
+    }
+
+    /**
+     * The "leave without saving?" warning, shared with QuizBuilder.
+     */
+    public static function enqueueGuard(): void
+    {
+        wp_enqueue_script('turgee-builder-guard', Assets::url() . 'builder-guard.js', [], Assets::version('builder-guard.js'), true);
     }
 
     /**
@@ -194,6 +203,8 @@ final class CourseBuilder
             'createFailed' => __('Could not create it. Reload the page and try again.', 'turgor-exam-engine'),
             'edit'        => __('Edit', 'turgor-exam-engine'),
             'editNewTab'  => __('Edit (opens in a new tab)', 'turgor-exam-engine'),
+            'dropNeedsLesson' => __('A sub-lesson goes inside a lesson. Drop it on or under a lesson.', 'turgor-exam-engine'),
+            'dropNotHere'     => __('It cannot go there.', 'turgor-exam-engine'),
             'ajaxUrl'     => admin_url('admin-ajax.php'),
             'createNonce' => wp_create_nonce(QuickCreate::ACTION),
             'indent'      => __('Move in one level', 'turgor-exam-engine'),
@@ -267,6 +278,12 @@ final class CourseBuilder
         echo '<div class="tg-builder">';
 
         self::renderHeader($nodes);
+
+        echo '<p class="tg-builder__how">'
+            . esc_html__('Click a row to choose where new items go. Drag a row up or down to move it, left or right to change its level. Add items from the Add content panel in the sidebar: drag them in, or tick them and press Add selected.', 'turgor-exam-engine')
+            . '</p>';
+
+        self::renderStructureButtons();
 
         echo '<ol class="tg-builder__tree" data-tg-tree>';
 
@@ -471,7 +488,7 @@ final class CourseBuilder
             $html .= sprintf(
                 '<span class="tg-row__count" data-tg-count>%s</span>',
                 esc_html(sprintf(
-                    /* translators: %d: how many topics and quizzes hang off a lesson */
+                    /* translators: %d: how many sub-lessons and quizzes hang off a lesson */
                     _n('%d step inside', '%d steps inside', (int) $children[$id], 'turgor-exam-engine'),
                     (int) $children[$id]
                 ))
@@ -605,7 +622,7 @@ final class CourseBuilder
                 '<span class="tg-row__warning">%s</span>',
                 esc_html(sprintf(
                     /* translators: %s: comma-separated list of course titles */
-                    __('Also in %s - its topics and quizzes are shared.', 'turgor-exam-engine'),
+                    __('Also in %s - its sub-lessons and quizzes are shared.', 'turgor-exam-engine'),
                     implode(', ', $shared[$id])
                 ))
             );
@@ -848,10 +865,15 @@ final class CourseBuilder
         ];
 
         foreach ($labels as $value => $label) {
+            // Without Pro nothing can sell the course, so the two selling choices
+            // are off - unless the course already has one, which is kept.
+            $disabled = ! $canSell && $value !== 'free' && $current['price_type'] !== $value;
+
             printf(
-                '<option value="%s"%s>%s</option>',
+                '<option value="%s"%s%s>%s</option>',
                 esc_attr($value),
                 selected($current['price_type'], $value, false),
+                $disabled ? ' disabled' : '',
                 esc_html($label)
             );
         }
@@ -862,11 +884,11 @@ final class CourseBuilder
             '<p class="description">%s</p>',
             $canSell
                 ? esc_html__(
-                    'A paid or subscription course still needs a Product built to sell it - see Products in the LMS menu.',
+                    'A paid or subscription course also needs a Product that sells it. Build one under Products in the Turgor Exam Engine menu.',
                     'turgor-exam-engine'
                 )
                 : esc_html__(
-                    'Selling a paid or subscription course needs Turgor Exam Engine Pro. Without it, choose Free or Open so students can get in.',
+                    'Paid and Subscription need Turgor Exam Engine Pro to sell the course, so they are switched off here. Choose Open or Free so students can get in.',
                     'turgor-exam-engine'
                 )
         );
@@ -924,7 +946,7 @@ final class CourseBuilder
             $title = self::titleOf($id, (string) $post->post_title, $type);
 
             printf(
-                '<li class="tg-side__item" data-tg-item data-id="%1$d" data-title="%2$s">'
+                '<li class="tg-side__item" data-tg-item draggable="true" data-id="%1$d" data-title="%2$s">'
                 . '<label class="tg-side__pick"><input type="checkbox" data-tg-side-check%3$s>'
                 . '<span class="tg-side__name">%4$s</span></label>'
                 . '<span class="tg-side__in" data-tg-side-in%5$s>%6$s</span>'
@@ -1017,17 +1039,11 @@ final class CourseBuilder
      */
     private static function renderToolbar(array $chosen): void
     {
+        // The select is the old way to add a lesson, kept for the no-script
+        // case and for people who like it; the Add content panel is the main
+        // way now, so it is folded.
+        echo '<details class="tg-builder__pickbox"><summary>' . esc_html__('Add an existing lesson from a list', 'turgor-exam-engine') . '</summary>';
         echo '<div class="tg-builder__add">';
-
-        printf(
-            '<button type="button" class="button" data-tg-add-section>%s</button> ',
-            esc_html__('Add section', 'turgor-exam-engine')
-        );
-
-        printf(
-            '<button type="button" class="button" data-tg-add-group>%s</button> ',
-            esc_html__('Add topic', 'turgor-exam-engine')
-        );
 
         printf(
             '<label class="screen-reader-text" for="tg-builder-pick">%s</label>',
@@ -1054,13 +1070,6 @@ final class CourseBuilder
             esc_html__('Add lesson', 'turgor-exam-engine')
         );
 
-        // A quiz in the course itself - a test between lessons or a final
-        // exam - rather than inside a lesson.
-        printf(
-            '<button type="button" class="button" data-tg-add-course-quiz>%s</button>',
-            esc_html__('Add quiz to course', 'turgor-exam-engine')
-        );
-
         // WITHOUT JAVASCRIPT the button does nothing, so the select carries a
         // name of its own and save() appends whatever it holds. One lesson per
         // save rather than several, which is slower and still works.
@@ -1081,6 +1090,35 @@ final class CourseBuilder
         }
 
         echo '</p>';
+
+        echo '</div></details>';
+    }
+
+    /**
+     * The structure buttons, above the outline where the work starts: click
+     * one and a row appears, ready to type its heading into. They add at the
+     * level of the selected row.
+     */
+    private static function renderStructureButtons(): void
+    {
+        echo '<div class="tg-builder__struct">';
+
+        printf(
+            '<button type="button" class="button button-primary" data-tg-add-section>+ %s</button> ',
+            esc_html__('Section', 'turgor-exam-engine')
+        );
+
+        printf(
+            '<button type="button" class="button" data-tg-add-group>+ %s</button> ',
+            esc_html__('Topic', 'turgor-exam-engine')
+        );
+
+        // A quiz in the course itself - a test between lessons or a final
+        // exam - rather than inside a lesson.
+        printf(
+            '<button type="button" class="button" data-tg-add-course-quiz>+ %s</button>',
+            esc_html__('Quiz in the course', 'turgor-exam-engine')
+        );
 
         echo '</div>';
     }
@@ -1118,6 +1156,8 @@ final class CourseBuilder
                     'turgor-exam-engine'
                 )
                 : esc_html__('Saved with the course.', 'turgor-exam-engine'))
+            . '</p><p class="description">'
+            . esc_html__('Press Update to save changes to this outline. To write a lesson, use its Edit link: it opens the normal WordPress editor in a new tab, where you can use any block or page builder.', 'turgor-exam-engine')
             . '</p>';
     }
 

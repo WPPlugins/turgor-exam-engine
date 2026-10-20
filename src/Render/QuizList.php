@@ -10,6 +10,7 @@ if (! defined('ABSPATH')) {
 use Turgor\LMS\Assets;
 use Turgor\LMS\Content\Types;
 use Turgor\LMS\Schema\Tables;
+use Turgor\LMS\Write\QuizPool;
 use Turgor\LMS\Write\QuizSettings;
 use WP_Post;
 
@@ -205,6 +206,14 @@ final class QuizList
 
         foreach ($rows as $row) {
             $counts[(int) $row->quiz_id] = (int) $row->n;
+        }
+
+        // A quiz with a question pool asks what its pools can give as well as
+        // what is placed on it; the plain count above would understate it.
+        foreach ($quizIds as $quizId) {
+            if (QuizPool::has((int) $quizId)) {
+                $counts[(int) $quizId] = QuizPool::questionCount((int) $quizId);
+            }
         }
 
         return $counts;

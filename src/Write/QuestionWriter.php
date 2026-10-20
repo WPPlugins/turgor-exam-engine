@@ -346,6 +346,7 @@ final class QuestionWriter
                 ? abs((float) $question['negative_points'])
                 : null,
             'category_id'      => ! empty($question['category_id']) ? (int) $question['category_id'] : null,
+            'passage_id'       => ! empty($question['passage_id']) ? (int) $question['passage_id'] : null,
             'difficulty'       => self::orNull($question['difficulty'] ?? ''),
             'topic'            => self::orNull($question['topic'] ?? ''),
             'subtopic'         => self::orNull($question['subtopic'] ?? ''),

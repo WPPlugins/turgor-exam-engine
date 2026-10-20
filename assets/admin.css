@@ -727,3 +727,19 @@
 		animation-duration: 0.01ms !important;
 	}
 }
+
+/* Quick start checklist on the Welcome screen. */
+.tg-onboarding__list {
+	margin: 0 0 1rem;
+	padding: 0;
+	list-style: none;
+}
+
+.tg-onboarding__item {
+	margin: 0.25rem 0;
+}
+
+.tg-onboarding__item--done a {
+	text-decoration: line-through;
+	opacity: 0.7;
+}

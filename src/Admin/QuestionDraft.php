@@ -8,6 +8,7 @@ if (! defined('ABSPATH')) {
 }
 
 use Turgor\LMS\Write\QuestionCategoryWriter;
+use Turgor\LMS\Write\QuestionPassage;
 use Turgor\LMS\Write\QuestionWriter;
 
 /**
@@ -40,6 +41,9 @@ use Turgor\LMS\Write\QuestionWriter;
 final class QuestionDraft
 {
     public const FIELD = 'turgee_new_question';
+
+    /** The form's true/false shortcut. Never stored as a type. */
+    public const TRUE_FALSE = 'true_false';
 
     /**
      * Whether somebody was actually writing a question.
@@ -104,6 +108,15 @@ final class QuestionDraft
 
         $type = isset($raw['type']) ? sanitize_key((string) $raw['type']) : '';
 
+        // True/false is a shortcut in the form, not a type in the bank: it is
+        // saved as a single-choice question with two fixed options, so marking,
+        // the player, import and export need to know nothing about it.
+        $trueFalse = $type === self::TRUE_FALSE;
+
+        if ($trueFalse) {
+            $type = 'single';
+        }
+
         $category = isset($raw['category']) ? sanitize_text_field((string) $raw['category']) : '';
 
         return [
@@ -111,9 +124,11 @@ final class QuestionDraft
             // Two shapes, and which one this is decides almost everything
             // downstream: a choice question is one row per option, a cloze
             // question is a single row holding the whole sentence.
-            'answers'         => $type === 'cloze_answer'
-                ? self::clozeAnswer($raw)
-                : ($type === 'essay' ? [] : self::choiceAnswers($raw)),
+            'answers'         => $trueFalse
+                ? self::trueFalseAnswers($raw)
+                : ($type === 'cloze_answer'
+                    ? self::clozeAnswer($raw)
+                    : ($type === 'essay' ? [] : self::choiceAnswers($raw))),
             'title'           => isset($raw['title']) ? sanitize_text_field((string) $raw['title']) : '',
             'text'            => wp_kses_post((string) ($raw['text'] ?? '')),
             'points'          => isset($raw['points']) ? (float) $raw['points'] : 0.0,
@@ -129,6 +144,7 @@ final class QuestionDraft
                 ? abs((float) $raw['negative_points'])
                 : null,
             'category_id'     => trim($category) === '' ? null : QuestionCategoryWriter::getOrCreate($category),
+            'passage_id'      => self::passageId($raw),
             'difficulty'      => isset($raw['difficulty']) ? sanitize_key((string) $raw['difficulty']) : '',
             'topic'           => isset($raw['topic']) ? sanitize_text_field((string) $raw['topic']) : '',
             'subtopic'        => isset($raw['subtopic']) ? sanitize_text_field((string) $raw['subtopic']) : '',
@@ -138,6 +154,24 @@ final class QuestionDraft
             'text_alt'        => wp_kses_post((string) ($raw['text_alt'] ?? '')),
             'explanation_alt' => wp_kses_post((string) ($raw['explanation_alt'] ?? '')),
         ];
+    }
+
+    /**
+     * The passage this question sits under, made on first use like a
+     * category. A passage that cannot be saved (a new title with no text)
+     * leaves the question without one rather than losing the question.
+     *
+     * @param array<string, mixed> $raw
+     */
+    private static function passageId(array $raw): ?int
+    {
+        $title = isset($raw['passage']) ? sanitize_text_field((string) $raw['passage']) : '';
+
+        try {
+            return QuestionPassage::resolve($title, wp_kses_post((string) ($raw['passage_text'] ?? '')));
+        } catch (\RuntimeException) {
+            return null;
+        }
     }
 
     /**
@@ -182,6 +216,23 @@ final class QuestionDraft
         }
 
         return $answers;
+    }
+
+    /**
+     * The two options of a true/false question. Which one is right comes from
+     * the form's `tf_correct` choice; anything but "false" means true.
+     *
+     * @param array<string, mixed> $raw
+     * @return list<array{text:string, is_correct:bool}>
+     */
+    private static function trueFalseAnswers(array $raw): array
+    {
+        $trueIsRight = (string) ($raw['tf_correct'] ?? 'true') !== 'false';
+
+        return [
+            ['text' => __('True', 'turgor-exam-engine'), 'is_correct' => $trueIsRight],
+            ['text' => __('False', 'turgor-exam-engine'), 'is_correct' => ! $trueIsRight],
+        ];
     }
 
     /**

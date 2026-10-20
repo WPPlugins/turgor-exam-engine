@@ -52,7 +52,7 @@ final class Notifications
 {
     public const OPTION = 'turgee_notifications';
 
-    public const EVENTS = ['quiz_passed', 'quiz_failed', 'enrollment_granted'];
+    public const EVENTS = ['quiz_passed', 'quiz_failed', 'enrollment_granted', 'course_completed', 'assignment_graded'];
 
     /**
      * @var array<string, array{subject:string, body:string}>
@@ -73,12 +73,22 @@ final class Notifications
             'subject' => "You're enrolled: {course_titles}",
             'body'    => "Hi {student_name},\n\nYou now have access to: {course_titles}.\n\n{site_name}",
         ],
+        'course_completed' => [
+            'subject' => 'You completed {course_title}',
+            'body'    => "Hi {student_name},\n\nCongratulations - you have completed {course_title}.\n\n{site_name}",
+        ],
+        'assignment_graded' => [
+            'subject' => 'Your assignment has been marked: {assignment_title}',
+            'body'    => "Hi {student_name},\n\nYour assignment {assignment_title} has been marked. You scored {score} out of {max_score}.\n\n{feedback}\n\n{site_name}",
+        ],
     ];
 
     public static function boot(): void
     {
         add_action('turgee_quiz_graded', [self::class, 'onQuizGraded'], 10, 6);
         add_action('turgee_entitlement_granted', [self::class, 'onEntitlementGranted'], 10, 2);
+        add_action('turgee_course_completed', [self::class, 'onCourseCompleted'], 10, 2);
+        add_action('turgee_assignment_graded', [self::class, 'onAssignmentGraded'], 10, 5);
     }
 
     public static function enabled(string $event): bool
@@ -233,6 +243,63 @@ final class Notifications
         if (defined('WP_DEBUG_LOG') && WP_DEBUG_LOG) {
             // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- only with WP_DEBUG_LOG on, for a site debugging its own mail setup
             error_log('turgor-exam-engine: ' . $message);
+        }
+    }
+
+    public static function onAssignmentGraded(int $submissionId, int $userId, int $stepId, float $score, float $max): void
+    {
+        $submission = Assignments::find($submissionId);
+
+        self::sendEvent('assignment_graded', $userId, [
+            '{assignment_title}' => (string) get_the_title($stepId),
+            '{score}'            => (string) $score,
+            '{max_score}'        => (string) $max,
+            '{feedback}'         => $submission === null ? '' : (string) $submission->feedback,
+        ]);
+    }
+
+    public static function onCourseCompleted(int $userId, int $courseId): void
+    {
+        self::sendEvent('course_completed', $userId, [
+            '{course_title}' => (string) get_the_title($courseId),
+        ]);
+    }
+
+    /**
+     * Sends one of the simple per-student emails: the event's own template,
+     * its merge tags and the student's name and the site name added. Nothing
+     * is sent when the event is off or the student has no address. A failure
+     * is reported through the same hook as every other email and never stops
+     * the action that caused it.
+     *
+     * @param array<string, string> $tags Merge tags specific to the event, braces included.
+     */
+    public static function sendEvent(string $event, int $userId, array $tags): void
+    {
+        if (! self::enabled($event)) {
+            return;
+        }
+
+        try {
+            $user = get_userdata($userId);
+
+            if ($user === false || $user->user_email === '') {
+                return;
+            }
+
+            $template = self::template($event);
+            $tags    += [
+                '{student_name}' => $user->display_name,
+                '{site_name}'    => (string) get_bloginfo('name'),
+            ];
+
+            wp_mail(
+                $user->user_email,
+                strtr($template['subject'], $tags),
+                strtr($template['body'], $tags)
+            );
+        } catch (Throwable $e) {
+            self::reportFailure(sprintf('%s notification failed for user %d: %s', $event, $userId, $e->getMessage()));
         }
     }
 

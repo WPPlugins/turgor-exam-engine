@@ -4,7 +4,7 @@ Tags: exam, mock test, quiz, lms, negative marking
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.5.5
+Stable tag: 0.8.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -97,12 +97,37 @@ A lesson can have several videos, one for each subtopic. Each video has a tag su
 
 To keep paid videos on a CDN that only hands out signed, expiring links (Bunny CDN), use Turgor Exam Engine Pro's video hosting.
 
+= Can every student get a different set of questions? =
+
+Yes. In the quiz editor, under **Random questions**, choose a category of your question bank and how many questions to draw. Each attempt is drawn once when the student starts, so resuming keeps the same questions. A section that draws replaces the questions you placed in it; other sections stay as they are.
+
+= Can I run a live test that opens and closes at set times? =
+
+Yes. Set **Opens** and **Closes** in the quiz editor. Nobody can start outside that window, and a student still sitting the quiz at closing time is stopped then, so everyone finishes together and a late starter gets less time.
+
+= How do I find questions that are too hard or wrongly marked? =
+
+Open **Results**, choose a quiz, and click **Question analysis**. It lists every question with how many students got it right, wrong or left it blank, hardest first. A question almost nobody gets right is worth checking against its answer key.
+
+= What happens to my data if I delete the plugin? =
+
+Nothing, by default: the results, progress and settings stay in your database, so reinstalling brings them back. To remove them, switch on **When the plugin is deleted** under Turgor Exam Engine > Settings before deleting. That deletes the plugin's tables and settings (including Turgor Exam Engine Pro's products and access records, which share them). Courses, lessons and quizzes stay as ordinary posts.
+
+= Can a student ask for their data, or for it to be erased? =
+
+Yes. The plugin adds itself to Tools > Export Personal Data and Tools > Erase Personal Data. Erasing removes their attempts, answers, progress, time and feedback; records of purchases are kept for your accounts, and the tool says so.
+
+= Can a tutor mark essays without being an administrator? =
+
+Yes. Give them the **Instructor** role. It can write courses, lessons and quizzes, and see Results, mark essays and reset retakes for the quizzes it wrote (not other people's), but cannot change site settings.
+
 = Does this plugin contact any external service? =
 
 No. Turgor Exam Engine makes no requests to outside servers. A lesson video plays from the address you entered for it, loaded by the student's browser or app, not by the plugin. Links to the documentation and to Turgor Exam Engine Pro on turgorlabs.com are ordinary links that only open when you click them.
 
 == Third-party libraries ==
 
+* [KaTeX](https://katex.org/) 0.16.11, MIT License - draws formulae in questions. Bundled minified as `assets/vendor/katex/katex.min.js` and `auto-render.min.js`, with its stylesheet and fonts; the source is at https://github.com/KaTeX/KaTeX.
 * [Chart.js](https://www.chartjs.org/) 4.5.1, MIT License - draws the quiz-results chart. Bundled minified as `assets/vendor/chart.umd.min.js`; the unminified source is at https://github.com/chartjs/Chart.js.
 
 == Screenshots ==
@@ -112,6 +137,62 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 3. The LearnDash migration screen.
 
 == Changelog ==
+
+= 0.8.3 =
+* Fixed: on a brand-new install WordPress 6.7+ logged a "translation loaded too early" notice when the plugin was first activated. The Instructor role is now set up on init.
+* Fixed: the Assignments screen showed a huge check icon when empty, because it did not load the plugin's admin styles.
+* Fixed: the Welcome screen no longer puts the Pro card above your own status when the window is narrow.
+* Fixed: assignment answer box and Submit button now look like the rest of the lesson page.
+* Changed: lessons, sub-lessons, quizzes and courses support an author, so "Written by" shows a name and the author can be chosen in the editor.
+* Changed: the course outline is easier to build. Section, Topic and quiz buttons sit above it; items in the Add content panel can be dragged into the outline (drop left or right to choose the level); the selected row is clearly marked; and a one-line how-to is shown.
+* Fixed: the all-courses page (/courses/) showed the theme's plain list of titles. It now shows the course grid, with your theme's header and footer. Turn it off with the filter `turgee_course_archive_grid`.
+* Changed: the course outline now shows its hierarchy: every item is a box that steps in with its level, with a coloured edge per type and a curved connector line from its parent, so you can see at a glance what sits under what.
+* New: a "This lesson" box at the top of a lesson's sidebar lists what the lesson has switched on (release rule, assignment, videos, discussion).
+* Fixed: in a narrow editor the course outline no longer squeezes lesson titles into a few letters per line.
+* Changed: the question form asks for the answers before the optional category, difficulty and topic.
+
+= 0.8.2 =
+* New: the course and quiz screens warn before you leave with changes that are not saved.
+* New: quiz questions have Move up and Move down buttons, so a paper can be reordered with a keyboard or a finger.
+* Changed: the Welcome screen starts with your Quick start checklist; the feature tour, Free vs Pro and shortcode list are folded below it.
+* Changed: a new quiz can have sections named before its first save, and says plainly that nothing is saved until you press Publish or Save draft.
+* Changed: Paid and Subscription are switched off in the course Access box until Pro can sell the course, and the wording no longer points at a menu that is not there.
+* Changed: the page inside a lesson is always called a sub-lesson; Topic is the heading between a section and its lessons.
+* Changed: the course screen says how to write a lesson (its Edit link).
+
+= 0.8.1 =
+* New: a **Quick start** checklist on the Welcome screen that ticks itself as you create a course, a lesson and a quiz.
+* New: **Create a sample course** adds a small course (two lessons and a three-question quiz) so you can see how it fits together, then change or delete it.
+* New: **Create the standard pages** adds Courses, Sign in, My account and My quiz results pages using the plugin's blocks.
+
+= 0.8.0 =
+* New: **drip content**. A lesson, sub-lesson or quiz can open a number of days after a student's access began, and/or not before a date. Set it in the Release box on the lesson. A student with access sees when it opens.
+* New: **assignments**. Turn a lesson or sub-lesson into an assignment in its Assignment box. Students write an answer and can rewrite it until it is marked; you mark it under Assignments with a mark and feedback. Instructors mark only assignments on lessons they wrote.
+* New: **lesson discussions**. Students can comment under each lesson they have access to. These are ordinary WordPress comments, so your moderation and spam settings apply. Turn it on under Settings.
+* New: **emails** when a student completes a course and when an assignment is marked, with editable text.
+* New: **Gutenberg blocks** for the course list, quiz list, a quiz, course progress, course contents, quiz results, profile, sign-in form and breadcrumbs.
+* For developers: filter `turgee_drip_release_at`; actions `turgee_assignment_submitted` and `turgee_assignment_graded`.
+
+= 0.7.1 =
+* New: **reading passages**. Give several questions the same passage (a text, a table, a diagram) and students see it above each of them. Type a passage title in the question editor; questions with the same title share the same text.
+* New: **formulae**. Write LaTeX between `\(` and `\)` (inline) or between `\[` and `\]` or `$$` and `$$` (on its own line) in a question, an answer or a passage and it is drawn as typeset math. A single `$` is not a formula marker, so prices are safe. The maths library loads only on a quiz that uses it.
+* New: **true or false** as a question type in the question editor. It is saved as a two-option single-choice question.
+
+* Improved: answers given on a poor connection. A failed save is sent again the moment the connection returns, and closing the tab with an answer not yet saved asks first.
+
+= 0.7.0 =
+* New: **random questions**. A quiz section can draw a number of questions at random from one category of the question bank, so every student gets a different paper. Set it up in the quiz editor under Random questions. A section that draws replaces the questions placed in it, and a category with fewer questions than you ask for gives all it has.
+* New: **open and close times** on a quiz, for live tests. Nobody can start outside them, and anyone still sitting the quiz when it closes is stopped at closing time, so a late starter gets less time. Times are entered in your site's timezone.
+* New: **Question analysis** on Results: for one quiz, how many students had each question, how many got it right, wrong or left it blank, and the average time. The hardest question comes first.
+* For developers: filters `turgee_pool_candidates`, `turgee_quiz_window`, `turgee_question_analysis_columns` and `turgee_question_analysis_row`.
+
+= 0.6.0 =
+* New: **Instructor** role. Tutors can see the Results of the quizzes they wrote, mark essays and reset retakes without being administrators. Two new capabilities, `turgee_view_results` and `turgee_grade`, do the gating; administrators have both.
+* New: **Export CSV** on Results, for the quiz, student and status you are looking at.
+* New: works with WordPress's **Export / Erase Personal Data** tools: quiz attempts and answers, course progress, time on lessons, ratings and reports. Deleting a user erases the same data. Purchase records are kept, and the tool says so.
+* New: **When the plugin is deleted** setting. Off by default; switched on, deleting the plugin also deletes its tables, settings and the Instructor role. Courses, lessons and quizzes are kept as posts.
+* Changed: Results now needs `turgee_view_results` instead of `manage_options`. Administrators are unaffected.
+* For developers: filters `turgee_lms_instructor_caps`, `turgee_results_see_all`, `turgee_results_export_columns` and `turgee_results_export_row`.
 
 = 0.5.5 =
 * Fixed: opening the Migration screen no longer logs a PHP deprecation notice under WP_DEBUG.
@@ -252,6 +333,27 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 0.8.3 =
+Fixes found by clicking through the screens in a browser. No data changes.
+
+= 0.8.2 =
+Builder polish: unsaved-changes warning, quiz reorder buttons, a clearer Welcome screen. No data changes.
+
+= 0.8.1 =
+Adds a Quick start checklist, a sample course and ready-made pages to the Welcome screen. Nothing changes for existing sites.
+
+= 0.8.0 =
+Adds drip content, assignments, lesson discussions, two new emails and Gutenberg blocks. Everything new is off or empty until you use it; existing courses are unchanged.
+
+= 0.7.1 =
+Adds reading passages, typeset formulae and a true/false question shortcut. Existing questions and quizzes are unchanged.
+
+= 0.7.0 =
+Adds random questions from the question bank, quiz open and close times, and a per-question analysis on Results. Safe to update; existing quizzes behave exactly as before.
+
+= 0.6.0 =
+Adds an Instructor role, Results CSV export, personal-data export and erase, and an optional delete-all-data-on-uninstall setting. Safe to update; nothing is deleted unless you switch that setting on.
 
 = 0.5.5 =
 Removes a debug-log notice on the Migration screen. Safe to update.
