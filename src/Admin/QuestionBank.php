@@ -172,6 +172,11 @@ final class QuestionBank
             );
         }
 
+        if ($action === 'edit' && ! QuestionWriter::canEdit($questionId)) {
+            echo '<div class="notice notice-error"><p>' . esc_html__('You can only change questions you wrote. Ask an editor or administrator to change this one.', 'turgor-exam-engine') . '</p></div>';
+            $action = '';
+        }
+
         if ($action === 'new' || $action === 'edit') {
             self::renderEditor($action === 'new' ? 0 : $questionId, $result['draft']);
         } else {
@@ -202,6 +207,13 @@ final class QuestionBank
 
         $do         = sanitize_key(wp_unslash($_POST['turgee_question_bank_action']));
         $questionId = isset($_POST['question_id']) ? absint(wp_unslash($_POST['question_id'])) : 0;
+
+        // Every quiz shares the bank, so changing a question changes other
+        // people's papers: only its author, or someone who may edit others'
+        // posts, may do that.
+        if ($questionId > 0 && ! QuestionWriter::canEdit($questionId)) {
+            return ['notices' => [['error', __('You can only change questions you wrote. Ask an editor or administrator to change this one.', 'turgor-exam-engine')]], 'view' => ['list', 0], 'draft' => null];
+        }
 
         if ($do === 'delete') {
             try {

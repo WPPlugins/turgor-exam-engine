@@ -2109,7 +2109,14 @@
 
 		var actions = el('div', 'tg-quiz__actions');
 
-		actions.appendChild(review);
+		// The site or the quiz can hold the answers back (ReviewPolicy); a
+		// submit that says so gets a note in place of a button that would be
+		// refused. Absent means available, so an older server still works.
+		if (this.result.review_available === false) {
+			box.appendChild(el('p', 'tg-quiz__pending', this.text.reviewWithheld));
+		} else {
+			actions.appendChild(review);
+		}
 
 		// Where to go from here. The quiz page has no navigation of its own, so
 		// without these the result is a dead end.

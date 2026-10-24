@@ -1,18 +1,20 @@
 === Turgor Exam Engine ===
 Contributors: turgorlabs
-Tags: exam, mock test, quiz, lms, negative marking
+Tags: lms, quiz, exam, mock test, online courses
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.8.3
+Stable tag: 0.9.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Mock tests and exams for WordPress - negative marking, timed sectioned papers and numeric-range answers - with full courses around them.
+Mock tests and courses for WordPress: negative marking, timed papers in sections, random questions, live test windows and question analysis.
 
 == Description ==
 
-Turgor Exam Engine runs competitive-exam style tests on your own WordPress site and database - not a hosted service - and the courses that lead up to them.
+Turgor Exam Engine is a full LMS for WordPress, built around competitive-exam style tests. Run mock tests with negative marking, timed papers in sections and numeric-range answers, and build the courses that lead up to them, all on your own WordPress site and database - not a hosted service.
+
+Made for coaching institutes, test-series sellers and teachers preparing students for exams like SSC, IBPS, JEE, NEET, GATE and CSIR NET.
 
 **Exam engine**
 
@@ -24,14 +26,23 @@ Turgor Exam Engine runs competitive-exam style tests on your own WordPress site 
 * A Results screen listing every attempt, where you mark essays, give a student their retakes back, or re-mark attempts after correcting an answer key.
 * Sitewide defaults for every setting, overridable on any single quiz.
 * A per-question review after submission, and a results chart students can see with `[turgee_quiz_results]`.
+* Random questions: a section draws questions from a question-bank category, so every student gets a different paper.
+* Live tests with open and close times: nobody starts outside the window, and anyone still sitting the quiz is stopped at closing time.
+* Question analysis on Results: right, wrong and blank counts per question and the average time, hardest first.
+* Reading passages shared by several questions, and LaTeX formulae drawn as typeset maths.
+* Choose when students see the right answers: straight away, when no attempts are left, after the quiz closes, or never.
 
-**Course builder**
+**Courses**
 
 Build each course as an outline of sections, topics, lessons, sub-lessons and quizzes. Drag items into place or use the + buttons, create a lesson or quiz by typing its title, and set prerequisites and completion rules per course. Students see the same outline on the course page.
 
-**Access & enrollment**
-
-Open, no-signup courses and one-click free enrollment, with completion rules you set per course.
+* Drip content: a lesson or quiz opens a set number of days after access begins, and/or not before a date.
+* Assignments, marked with a mark and feedback, and lesson discussions using ordinary WordPress comments.
+* Lesson videos with chapters, a speed menu and resume.
+* Gutenberg blocks and shortcodes for course lists, quizzes, progress, results and sign-in.
+* Open, no-signup courses and one-click free enrollment.
+* A Quick start checklist and a one-click sample course to get a new site running.
+* An Instructor role that can mark essays and see results without being an administrator.
 
 **Already running LearnDash?**
 
@@ -39,7 +50,7 @@ A guided import brings your courses, lessons, quizzes and enrolled students acro
 
 **Want to sell what you build?**
 
-Turgor Exam Engine is free and complete on its own. [Turgor Exam Engine Pro](https://turgorlabs.com/) adds Exam Mode (the computer-based exam screen, with a timer per section and partial marks for multiple choice), WooCommerce and Google Play Billing checkout, bundled Products (and, when moving from LearnDash, bringing groups, bundles and WooCommerce products across, with checks that paid courses moved over correctly), class reports, certificates issued automatically on completion, copy protection for lesson and quiz content, and student feedback tools - available separately, never required. Everything included in Turgor Exam Engine works fully without it.
+Turgor Exam Engine is free and complete on its own. [Turgor Exam Engine Pro](https://turgorlabs.com/) adds Exam Mode (the computer-based exam screen, with a timer per section and partial marks for multiple choice), WooCommerce and Google Play Billing checkout, bundled Products (and, when moving from LearnDash, bringing groups, bundles and WooCommerce products across, with checks that paid courses moved over correctly), class reports, certificates issued automatically on completion, copy protection for lesson and quiz content, and student feedback tools. Pro is one purchase that includes all of it, and it is never required: everything in Turgor Exam Engine works fully without it.
 
 = Requirements =
 
@@ -132,11 +143,26 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 
 == Screenshots ==
 
-1. The course builder's drag-and-drop outline.
-2. The quiz engine's question editor.
-3. The LearnDash migration screen.
+1. The quiz player: sections, timer and question palette.
+2. Negative marking in the question editor.
+3. Question analysis: right, wrong and blank counts per question, hardest first.
+4. The drag-and-drop course outline.
+5. Random questions and live-test open and close times.
+6. Reading passages and typeset formulae.
+7. A student's profile: scores, recent quizzes and activity.
 
 == Changelog ==
+
+= 0.9.0 =
+* Security: a lesson's text can no longer be read by someone who is not enrolled through the WordPress REST API, the site's feeds or its search results. Only the lesson's own page checked before.
+* Security: in the question bank a question can be changed or deleted only by whoever wrote it, or by an editor or administrator. Questions that came from an import are for editors and administrators only.
+* Security: signing in is limited per account as well as per address, a sign-up that succeeds no longer counts against the address limit, and sites behind Cloudflare or another proxy can tell the plugin the visitor's real address.
+* Security: time-spent pings need access to the lesson and cannot be sent in a loop to inflate reports.
+* New: choose when students see the right answers after a quiz - straight away (as before), only when no attempts are left, only after the quiz closes, or never. Set a site default on Quiz Settings and change it on any quiz.
+* New: optionally let Instructors edit each other's courses, lessons, sub-lessons, quizzes and question-bank questions. Off by default.
+* New: a lesson a student cannot open now links to its course page.
+* Changed: the Pro upgrade page shows a Free and Pro comparison and a short list of questions. No prices are shown in the plugin.
+* Changed: development packages (the test tools) now install on PHP 8.1 and later.
 
 = 0.8.3 =
 * Fixed: on a brand-new install WordPress 6.7+ logged a "translation loaded too early" notice when the plugin was first activated. The Instructor role is now set up on init.
@@ -333,6 +359,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 0.9.0 =
+Closes a way to read lesson text without enrolling, and adds answer-review and instructor-sharing options. Two columns are added to the database automatically; nothing else changes unless you switch an option on.
 
 = 0.8.3 =
 Fixes found by clicking through the screens in a browser. No data changes.

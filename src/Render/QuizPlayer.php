@@ -610,6 +610,7 @@ final class QuizPlayer
             /* translators: %s: how many questions are unanswered (always more than one) */
             'unanswered'   => __('%s questions are still unanswered.', 'turgor-exam-engine'),
             'review'       => __('Review answers', 'turgor-exam-engine'),
+            'reviewWithheld' => __('The answers are not shown for this quiz yet. Your score is above.', 'turgor-exam-engine'),
             'backToCourse' => __('Back to course', 'turgor-exam-engine'),
             'retake'       => __('Retake quiz', 'turgor-exam-engine'),
             /* translators: %s: the pass mark as a percentage, e.g. "60%" */

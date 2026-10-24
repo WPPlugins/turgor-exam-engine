@@ -9,6 +9,7 @@ if (! defined('ABSPATH')) {
 
 use Turgor\LMS\Access\FreeCourseAccess;
 use Turgor\LMS\Assets;
+use Turgor\LMS\Access\SharedContent;
 use Turgor\LMS\Auth\Signup;
 use Turgor\LMS\Content\Brand;
 use Turgor\LMS\Content\LessonComments;
@@ -139,6 +140,7 @@ final class SettingsPage
         self::renderFreeCourses();
         self::renderLessonComments();
         self::renderSignup();
+        self::renderInstructorsShare();
         self::renderSignInLink();
         self::renderLoginButton();
         self::renderNotifications();
@@ -170,7 +172,7 @@ final class SettingsPage
         $action = sanitize_key(wp_unslash($_POST['turgee_action']));
 
         $known = [
-            'brand-color', 'content-protection', 'quiz-gate', 'free-auto-enroll', 'allow-signup', 'sign-in-link', 'play-settings', 'play-link',
+            'brand-color', 'content-protection', 'quiz-gate', 'free-auto-enroll', 'allow-signup', 'instructors-share', 'sign-in-link', 'play-settings', 'play-link',
             'notify-quiz-passed', 'notify-quiz-failed',
             'notify-template-quiz-passed', 'notify-template-quiz-failed',
             'notify-enrollment', 'notify-template-enrollment',
@@ -204,6 +206,7 @@ final class SettingsPage
                 'quiz-gate'           => self::toggleQuizGate($enabled),
                 'free-auto-enroll'    => self::toggleFreeAutoEnroll($enabled),
                 'allow-signup'        => self::toggleSignup($enabled),
+                'instructors-share'   => self::toggleInstructorsShare($enabled),
                 'delete-data'         => self::toggleDeleteData($enabled),
                 'lesson-comments'     => self::toggleLessonComments($enabled),
                 'sign-in-link'        => self::saveSignInLink($text('turgee_sign_in_url'), $text('turgee_sign_in_class')),
@@ -458,10 +461,31 @@ final class SettingsPage
         echo '<section class="tg-tile tg-settings__card">';
         echo '<h2>' . esc_html__('Student sign-up', 'turgor-exam-engine') . '</h2>';
         echo '<p class="description">' . esc_html__(
-            'Let visitors create their own account from the login page and the sign-in popup. New accounts get the Subscriber role. This is separate from the WordPress setting "Anyone can register", which only controls wp-login.php. On by default; switch it off to hide the sign-up form and link. Sign-in, sign-up and password-reset attempts are limited per visitor IP address (10 attempts in 15 minutes), so many people behind one shared address, such as a school lab, can hit the limit; the turgee_auth_rate_limit filter raises it.',
+            'Let visitors create their own account from the login page and the sign-in popup. New accounts get the Subscriber role. This is separate from the WordPress setting "Anyone can register", which only controls wp-login.php. On by default; switch it off to hide the sign-up form and link. Failed sign-in, sign-up and password-reset attempts are limited per visitor IP address (10 in 15 minutes), and failed sign-ins per account as well, so a stranger cannot keep guessing a password. Accounts created successfully are not counted against the address limit. Behind a proxy such as Cloudflare, the turgee_auth_client_ip filter tells the plugin the real address of the visitor; the turgee_auth_rate_limit filter changes the limits.',
             'turgor-exam-engine'
         ) . '</p>';
         self::toggleForm('allow-signup', Signup::enabled());
+        echo '</section>';
+    }
+
+    private static function toggleInstructorsShare(bool $enabled): string
+    {
+        SharedContent::setEnabled($enabled);
+
+        return $enabled
+            ? __('Instructors can now edit each other\'s courses, lessons, sub-lessons and quizzes.', 'turgor-exam-engine')
+            : __('Instructors are back to editing only their own courses, lessons, sub-lessons and quizzes.', 'turgor-exam-engine');
+    }
+
+    private static function renderInstructorsShare(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Instructors share content', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'Let anyone with the Instructor role edit courses, lessons, sub-lessons and quizzes that another instructor wrote, and the questions in the question bank. It does not let them edit blog posts or pages, delete other people\'s content, or see other instructors\' students\' results: Results still shows an instructor only their own quizzes. Off by default.',
+            'turgor-exam-engine'
+        ) . '</p>';
+        self::toggleForm('instructors-share', SharedContent::enabled());
         echo '</section>';
     }
 

@@ -20,6 +20,7 @@ use Turgor\LMS\Write\QuizPool;
 use Turgor\LMS\Write\QuizSettings;
 use Turgor\LMS\Write\QuizStructure;
 use Turgor\LMS\Write\QuizWindow;
+use Turgor\LMS\Write\ReviewPolicy;
 use WP_Post;
 
 /**
@@ -240,7 +241,7 @@ final class QuizBuilder
      * own "Quiz Settings" page under the LMS menu; this is where ONE quiz
      * overrides them, or opts into following whatever the site default is.
      *
-     * See the design notes, 2026-08-27-quiz-settings-design.md.
+     * See the quiz settings design notes.
      */
     private static function renderSettings(int $quizId): void
     {
@@ -307,6 +308,7 @@ final class QuizBuilder
         self::renderNegativeMarkingRow($quizId);
         self::renderOpenToAllRow($quizId);
         self::renderWindowRow($quizId);
+        self::renderReviewRow($quizId);
 
         echo '</fieldset>';
     }
@@ -383,6 +385,35 @@ final class QuizBuilder
                 wp_timezone_string()
             ))
         );
+    }
+
+    /**
+     * When students may see the answers: the site default, or this quiz's own.
+     */
+    private static function renderReviewRow(int $quizId): void
+    {
+        $own = $quizId > 0 ? ReviewPolicy::own($quizId) : null;
+
+        echo '<p class="tg-quiz-settings__row"><label>' . esc_html__('Show answers to students', 'turgor-exam-engine')
+            . ' <select name="turgee_quiz_review_policy">';
+
+        printf(
+            '<option value=""%s>%s</option>',
+            selected($own, null, false),
+            esc_html(sprintf(
+                /* translators: %s: the site default, e.g. "Straight after submitting" */
+                __('Site default (%s)', 'turgor-exam-engine'),
+                ReviewPolicy::labels()[ReviewPolicy::siteDefault()]
+            ))
+        );
+
+        foreach (ReviewPolicy::labels() as $policy => $label) {
+            printf('<option value="%s"%s>%s</option>', esc_attr($policy), selected($own, $policy, false), esc_html($label));
+        }
+
+        echo '</select></label><br><span class="description">'
+            . esc_html__('Hold the answers back for an exam that can be retaken or is still running. The score is always shown.', 'turgor-exam-engine')
+            . '</span></p>';
     }
 
     private static function renderNegativeMarkingRow(int $quizId): void
@@ -864,6 +895,12 @@ final class QuizBuilder
                 QuizWindow::set($quizId, $opensAt, $closesAt);
             } catch (\InvalidArgumentException $e) {
                 $problems[] = __('The quiz must close after it opens, so the opening and closing times were not saved.', 'turgor-exam-engine');
+            }
+
+            if (isset($_POST['turgee_quiz_review_policy'])) {
+                $policy = sanitize_key(wp_unslash($_POST['turgee_quiz_review_policy']));
+
+                ReviewPolicy::setOwn($quizId, $policy === '' ? null : $policy);
             }
 
             QuizStructure::setNegativeMarking(

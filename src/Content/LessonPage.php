@@ -287,6 +287,21 @@ final class LessonPage
             $html .= '<p>' . SignIn::link(__('Sign in', 'turgor-exam-engine'), (string) get_permalink($stepId), 'tg-locked__signin') . '</p>';
         }
 
+        // Somewhere to go next: the course page is where a visitor enrols or
+        // buys, so a locked lesson is not a dead end.
+        $courseId  = CourseAccess::courseIdForStep($stepId);
+        $courseUrl = $courseId !== null && get_post_status($courseId) === 'publish' ? (string) get_permalink($courseId) : '';
+
+        if ($courseUrl !== '') {
+            $html .= '<p><a class="tg-locked__course" href="' . esc_url($courseUrl) . '">'
+                . esc_html(sprintf(
+                    /* translators: %s: the course title */
+                    __('See how to join "%s"', 'turgor-exam-engine'),
+                    get_the_title($courseId)
+                ))
+                . '</a></p>';
+        }
+
         return $html . '</div>';
     }
 

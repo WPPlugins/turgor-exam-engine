@@ -73,7 +73,7 @@ final class Installer
      * change every existing quiz's behaviour the moment a default is ever
      * set. Each flag defaults to 0 - "use my own stored value, exactly as
      * imported" - so shipping this is a no-op until an editor explicitly
-     * opts a quiz in. See the design notes, 2026-08-27-quiz-settings-design.md.
+     * opts a quiz in. See the quiz settings design notes.
      *
      * 1.16.0 adds turgee_lesson_samples - free-preview lessons (the site owner: "course/
      * lessons should have option to make it sample with option to make it
@@ -296,8 +296,17 @@ final class Installer
      * a matching (matrix_sort_answer) question pairs each item with.
      * WpProQuiz kept it as `_sortString`; it was not imported before, so a
      * matching question needs the question import run again to get it.
+     *
+     * 1.34.0 adds turgee_questions.created_by, nullable: who wrote a question
+     * made in the editor. NULL (every imported question) means only someone
+     * who may edit other people's posts can change it - see
+     * QuestionWriter::canEdit().
+     *
+     * 1.34.0 also adds turgee_quizzes.review_policy, nullable: when a student
+     * may see the marked paper with the answers (Write\ReviewPolicy). NULL
+     * follows the site default.
      */
-    public const SCHEMA_VERSION = '1.33.0';
+    public const SCHEMA_VERSION = '1.34.0';
     public const VERSION_OPTION = 'turgee_lms_schema_version';
 
     public static function install(): void
@@ -618,6 +627,7 @@ final class Installer
                 questions_per_page tinyint(3) unsigned NOT NULL DEFAULT 1,
                 proctored tinyint(1) NOT NULL DEFAULT 0,
                 open_to_all tinyint(1) NOT NULL DEFAULT 0,
+                review_policy varchar(16) NULL,
                 opens_at datetime NULL,
                 closes_at datetime NULL,
                 ld_pro_quiz_id int(10) unsigned NULL,
@@ -726,6 +736,7 @@ final class Installer
                 explanation text NULL,
                 explanation_alt text NULL,
                 ld_question_id int(10) unsigned NULL,
+                created_by bigint(20) unsigned NULL,
                 PRIMARY KEY  (id),
                 UNIQUE KEY ld_question (ld_question_id),
                 UNIQUE KEY question_post (question_post_id),

@@ -11,6 +11,7 @@ use Turgor\LMS\Assets;
 use Turgor\LMS\Render\Icon;
 use Turgor\LMS\Render\Kses;
 use Turgor\LMS\Write\QuizSettings;
+use Turgor\LMS\Write\ReviewPolicy;
 
 /**
  * The global defaults for the four quiz settings that have real backing in
@@ -32,7 +33,7 @@ use Turgor\LMS\Write\QuizSettings;
  * byte-for-byte what it was - same field names, same nonce action, same
  * QuizSettings::setDefaults() call - only the markup and the CSS changed.
  *
- * Full design: the design notes, 2026-08-27-quiz-settings-design.md.
+ * Full design: the quiz settings design notes.
  */
 final class QuizSettingsPage
 {
@@ -107,6 +108,8 @@ final class QuizSettingsPage
                 // that are partly new and partly not.
                 if ($errors === []) {
                     QuizSettings::setDefaults($clean);
+
+                    ReviewPolicy::setSiteDefault($posted('turgee_review_policy'));
 
                     $notice = __('Saved. Every quiz that follows the site default for a setting now uses the new value; a quiz with its own value set keeps it.', 'turgor-exam-engine');
                 }
@@ -198,6 +201,24 @@ final class QuizSettingsPage
         );
 
         echo '</div>'; // .tg-quiz-settings__grid
+
+        echo '<p class="tg-quiz-settings__row"><label for="tg-review-policy"><strong>'
+            . esc_html__('Show answers to students', 'turgor-exam-engine') . '</strong></label><br>'
+            . '<select id="tg-review-policy" name="turgee_review_policy">';
+
+        foreach (ReviewPolicy::labels() as $policy => $label) {
+            printf(
+                '<option value="%s"%s>%s</option>',
+                esc_attr($policy),
+                selected(ReviewPolicy::siteDefault(), $policy, false),
+                esc_html($label)
+            );
+        }
+
+        echo '</select><br><span class="description">' . esc_html__(
+            'When a student can open the marked paper with the right answers. Hold them back for an exam that can be retaken or is still running. The score is always shown.',
+            'turgor-exam-engine'
+        ) . '</span></p>';
         echo '<p><button type="submit" name="turgee_quiz_settings_save" value="1" '
             . 'class="button button-primary">Save defaults</button></p>';
         echo '</form>';

@@ -25,7 +25,26 @@ final class RateLimiter
     private const DEFAULT_MAX    = 10;
     private const DEFAULT_WINDOW = 900;
 
-    public static function tooMany(string $action): bool
+    /**
+     * Actions that need a different allowance. 'login_user' counts failures
+     * against one account from anywhere, so it is looser than the per-address
+     * limit (a stranger can otherwise lock someone out too easily);
+     * 'signup_made' counts accounts actually created, which a school or
+     * coaching centre behind one address will do in numbers.
+     *
+     * @var array<string, array{max:int, window:int}>
+     */
+    private const DEFAULTS = [
+        'login_user'  => ['max' => 20, 'window' => 900],
+        'signup_made' => ['max' => 30, 'window' => 3600],
+    ];
+
+    /**
+     * @param string $subject Something besides the visitor's address to count
+     *                        against - an account name, so a password can be
+     *                        guessed only so often whatever address it comes from.
+     */
+    public static function tooMany(string $action, string $subject = ''): bool
     {
         $limits = self::limits($action);
 
@@ -33,12 +52,12 @@ final class RateLimiter
             return false;
         }
 
-        $data = self::read($action);
+        $data = self::read($action, $subject);
 
         return $data !== null && $data['n'] >= $limits['max'];
     }
 
-    public static function record(string $action): void
+    public static function record(string $action, string $subject = ''): void
     {
         $limits = self::limits($action);
 
@@ -48,16 +67,16 @@ final class RateLimiter
         }
 
         $now    = time();
-        $data   = self::read($action) ?? ['n' => 0, 'until' => $now + $limits['window']];
+        $data   = self::read($action, $subject) ?? ['n' => 0, 'until' => $now + $limits['window']];
 
         $data['n']++;
 
-        set_transient(self::key($action), $data, max(1, $data['until'] - $now));
+        set_transient(self::key($action, $subject), $data, max(1, $data['until'] - $now));
     }
 
-    public static function forget(string $action): void
+    public static function forget(string $action, string $subject = ''): void
     {
-        delete_transient(self::key($action));
+        delete_transient(self::key($action, $subject));
     }
 
     /**
@@ -65,26 +84,24 @@ final class RateLimiter
      */
     private static function limits(string $action): array
     {
-        $limits = apply_filters(
-            'turgee_auth_rate_limit',
-            ['max' => self::DEFAULT_MAX, 'window' => self::DEFAULT_WINDOW],
-            $action
-        );
+        $defaults = self::DEFAULTS[$action] ?? ['max' => self::DEFAULT_MAX, 'window' => self::DEFAULT_WINDOW];
+
+        $limits = apply_filters('turgee_auth_rate_limit', $defaults, $action);
 
         $limits = is_array($limits) ? $limits : [];
 
         return [
-            'max'    => max(0, (int) ($limits['max'] ?? self::DEFAULT_MAX)),
-            'window' => max(60, (int) ($limits['window'] ?? self::DEFAULT_WINDOW)),
+            'max'    => max(0, (int) ($limits['max'] ?? $defaults['max'])),
+            'window' => max(60, (int) ($limits['window'] ?? $defaults['window'])),
         ];
     }
 
     /**
      * @return array{n:int, until:int}|null
      */
-    private static function read(string $action): ?array
+    private static function read(string $action, string $subject = ''): ?array
     {
-        $data = get_transient(self::key($action));
+        $data = get_transient(self::key($action, $subject));
 
         if (! is_array($data) || ! isset($data['n'], $data['until']) || (int) $data['until'] <= time()) {
             return null;
@@ -93,10 +110,31 @@ final class RateLimiter
         return ['n' => (int) $data['n'], 'until' => (int) $data['until']];
     }
 
-    private static function key(string $action): string
+    /**
+     * Counted against the account when there is a subject, whatever address it
+     * comes from; against the visitor's address otherwise.
+     */
+    private static function key(string $action, string $subject = ''): string
+    {
+        $who = $subject !== '' ? 'u:' . strtolower($subject) : self::clientIp();
+
+        return 'turgee_auth_' . md5($action . '|' . $who);
+    }
+
+    /**
+     * The visitor's address. REMOTE_ADDR is the only one that cannot be
+     * forged, but behind Cloudflare or another proxy it is the proxy's, which
+     * would put every visitor in one bucket. A site behind a proxy it trusts
+     * returns the real address from this filter, for example:
+     *
+     *     add_filter('turgee_auth_client_ip', fn ($ip) => $_SERVER['HTTP_CF_CONNECTING_IP'] ?? $ip);
+     */
+    private static function clientIp(): string
     {
         $ip = isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field(wp_unslash((string) $_SERVER['REMOTE_ADDR'])) : '';
 
-        return 'turgee_auth_' . md5($action . '|' . $ip);
+        $filtered = apply_filters('turgee_auth_client_ip', $ip);
+
+        return is_string($filtered) ? sanitize_text_field($filtered) : $ip;
     }
 }

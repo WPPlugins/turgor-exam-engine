@@ -12,6 +12,7 @@ return array(
     'Turgor\\LMS\\Access\\Drip' => $baseDir . '/src/Access/Drip.php',
     'Turgor\\LMS\\Access\\FreeCourseAccess' => $baseDir . '/src/Access/FreeCourseAccess.php',
     'Turgor\\LMS\\Access\\Roles' => $baseDir . '/src/Access/Roles.php',
+    'Turgor\\LMS\\Access\\SharedContent' => $baseDir . '/src/Access/SharedContent.php',
     'Turgor\\LMS\\Admin\\ActivationRedirect' => $baseDir . '/src/Admin/ActivationRedirect.php',
     'Turgor\\LMS\\Admin\\AssignmentBox' => $baseDir . '/src/Admin/AssignmentBox.php',
     'Turgor\\LMS\\Admin\\AssignmentsPage' => $baseDir . '/src/Admin/AssignmentsPage.php',
@@ -71,6 +72,7 @@ return array(
     'Turgor\\LMS\\Cli\\VerifyCommand' => $baseDir . '/src/Cli/VerifyCommand.php',
     'Turgor\\LMS\\Content\\Blocks' => $baseDir . '/src/Content/Blocks.php',
     'Turgor\\LMS\\Content\\Brand' => $baseDir . '/src/Content/Brand.php',
+    'Turgor\\LMS\\Content\\ContentGate' => $baseDir . '/src/Content/ContentGate.php',
     'Turgor\\LMS\\Content\\CourseArchive' => $baseDir . '/src/Content/CourseArchive.php',
     'Turgor\\LMS\\Content\\CoursePage' => $baseDir . '/src/Content/CoursePage.php',
     'Turgor\\LMS\\Content\\ElementorWidgets' => $baseDir . '/src/Content/ElementorWidgets.php',
@@ -195,5 +197,6 @@ return array(
     'Turgor\\LMS\\Write\\QuizSettings' => $baseDir . '/src/Write/QuizSettings.php',
     'Turgor\\LMS\\Write\\QuizStructure' => $baseDir . '/src/Write/QuizStructure.php',
     'Turgor\\LMS\\Write\\QuizWindow' => $baseDir . '/src/Write/QuizWindow.php',
+    'Turgor\\LMS\\Write\\ReviewPolicy' => $baseDir . '/src/Write/ReviewPolicy.php',
     'Turgor\\LMS\\Write\\TimeLog' => $baseDir . '/src/Write/TimeLog.php',
 );

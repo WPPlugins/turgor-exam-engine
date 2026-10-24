@@ -55,14 +55,18 @@ final class Signup
 
         // The honeypot field is hidden from people; only a script fills it.
         if (trim((string) ($data['turgee_website'] ?? '')) !== '') {
+            RateLimiter::record('signup');
+
             return AuthResult::fail(__('We could not create that account.', 'turgor-exam-engine'));
         }
 
-        if (RateLimiter::tooMany('signup')) {
+        // Two counts. 'signup' is failed attempts from this address; 'signup_made'
+        // is accounts actually created from it, with a much roomier allowance - a
+        // school or coaching centre behind one address signs up students in
+        // numbers, and counting those as abuse locked the later ones out.
+        if (RateLimiter::tooMany('signup') || RateLimiter::tooMany('signup_made')) {
             return AuthResult::fail(__('Too many attempts. Please wait a few minutes and try again.', 'turgor-exam-engine'));
         }
-
-        RateLimiter::record('signup');
 
         $email = sanitize_email((string) ($data['email'] ?? ''));
         $login = sanitize_user((string) ($data['username'] ?? ''), true);
@@ -98,6 +102,8 @@ final class Signup
         $errors   = $filtered instanceof WP_Error ? $filtered : $errors;
 
         if ($errors->has_errors()) {
+            RateLimiter::record('signup');
+
             return AuthResult::fail(implode(' ', $errors->get_error_messages()));
         }
 
@@ -109,8 +115,12 @@ final class Signup
         ]);
 
         if (is_wp_error($userId)) {
+            RateLimiter::record('signup');
+
             return AuthResult::fail(implode(' ', $userId->get_error_messages()));
         }
+
+        RateLimiter::record('signup_made');
 
         do_action('turgee_auth_user_registered', $userId, 'signup');
 

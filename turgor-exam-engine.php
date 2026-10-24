@@ -3,7 +3,7 @@ declare(strict_types=1);
 /**
  * Plugin Name: Turgor Exam Engine
  * Description: Mock tests and exams with negative marking, timed sections and numeric-range answers, plus the courses around them.
- * Version:     0.8.3
+ * Version:     0.9.0
  * Requires PHP: 8.1
  * Requires at least: 6.7
  * Author:      Turgor Labs
@@ -17,7 +17,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
-define('TURGEE_VERSION', '0.8.3');
+define('TURGEE_VERSION', '0.9.0');
 define('TURGEE_FILE', __FILE__);
 
 // The oldest Turgor Exam Engine Pro this release works with - see
@@ -48,6 +48,10 @@ add_action('plugins_loaded', static function (): void {
 // role's display name is translated, and WordPress 6.7 and later report a
 // translation loaded before init as an error.
 add_action('init', [\Turgor\LMS\Access\Roles::class, 'maybeSync'], 1);
+
+// Off by default: lets Instructors edit each other's course content when a
+// site switches it on in Settings. See Access\SharedContent.
+\Turgor\LMS\Access\SharedContent::boot();
 
 // Registered unconditionally, and a no-op until a route is both listed in
 // Gate::defaultHandlers() and switched on for that route. Wiring it now
@@ -123,6 +127,10 @@ add_action('rest_api_init', [\Turgor\LMS\Api\Gate::class, 'register']);
 // able to start them. Stands aside entirely while LearnDash is active, and
 // renders an explanation rather than a player when the routes are unclaimed.
 \Turgor\LMS\Content\QuizPage::boot();
+
+// Keeps a lesson's body out of the REST API, feeds and generated excerpts for
+// anyone who may not open it - LessonPage only guards the lesson's own page.
+\Turgor\LMS\Content\ContentGate::boot();
 
 // Locks lesson and topic pages, and puts the mark-complete button and the
 // next/previous links back under them.

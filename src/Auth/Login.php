@@ -72,7 +72,9 @@ final class Login
      */
     public static function attempt(array $data): AuthResult
     {
-        if (RateLimiter::tooMany('login')) {
+        $account = strtolower(trim(sanitize_text_field((string) ($data['user_login'] ?? ''))));
+
+        if (RateLimiter::tooMany('login') || ($account !== '' && RateLimiter::tooMany('login_user', $account))) {
             return AuthResult::fail(__('Too many attempts. Please wait a few minutes and try again.', 'turgor-exam-engine'));
         }
 
@@ -87,8 +89,15 @@ final class Login
 
         if (is_wp_error($user)) {
             RateLimiter::record('login');
+            if ($account !== '') {
+                RateLimiter::record('login_user', $account);
+            }
 
             return AuthResult::fail(self::messageFor($user));
+        }
+
+        if ($account !== '') {
+            RateLimiter::forget('login_user', $account);
         }
 
         $remember = ! empty($data['rememberme']);

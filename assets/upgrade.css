@@ -605,3 +605,59 @@
 		height: 140px;
 	}
 }
+
+/* Free against Pro */
+.tg-upgrade__compare-wrap {
+	overflow-x: auto;
+}
+
+.tg-upgrade__compare {
+	width: 100%;
+	border-collapse: collapse;
+	background: var(--tg-tile-bg, transparent);
+	border: 1px solid var(--tg-tile-border);
+	border-radius: 8px;
+}
+
+.tg-upgrade__compare th,
+.tg-upgrade__compare td {
+	padding: 0.7rem 1rem;
+	border-bottom: 1px solid var(--tg-tile-border);
+	text-align: left;
+}
+
+.tg-upgrade__compare thead th {
+	font-weight: 700;
+}
+
+.tg-upgrade__compare tbody th {
+	font-weight: 400;
+}
+
+.tg-upgrade__compare th:not(:first-child),
+.tg-upgrade__compare td {
+	width: 5.5rem;
+	text-align: center;
+}
+
+.tg-upgrade__compare tbody tr:last-child th,
+.tg-upgrade__compare tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+/* Questions people ask */
+.tg-upgrade__faq details {
+	padding: 0.85rem 1rem;
+	border: 1px solid var(--tg-tile-border);
+	border-radius: 8px;
+	margin-bottom: 0.5rem;
+}
+
+.tg-upgrade__faq summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.tg-upgrade__faq p {
+	margin: 0.6rem 0 0;
+}

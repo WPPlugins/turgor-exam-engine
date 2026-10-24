@@ -264,7 +264,9 @@ final class UpgradePage
 
         self::renderLead($features[$lead]);
         self::renderOthers($features, $lead);
+        self::renderCompare();
         self::renderSteps();
+        self::renderFaq();
         self::renderClose();
 
         echo '</div>';
@@ -496,6 +498,93 @@ final class UpgradePage
                     $items
                 ),
                 Kses::allowed()
+            );
+        }
+
+        echo '</div>';
+    }
+
+    /**
+     * Free against Pro, row by row. Every row is something the plugin does
+     * today - the free column from this plugin, the Pro column from the
+     * features above - so the table can be trusted at a glance. Included or
+     * not is said in words as well as by the mark, for screen readers.
+     */
+    private static function renderCompare(): void
+    {
+        $rows = [
+            [__('Courses, lessons and quizzes with the course builder', 'turgor-exam-engine'), true, true],
+            [__('Eight question types, negative marking, sections and retake limits', 'turgor-exam-engine'), true, true],
+            [__('Question bank, Results screen and essay marking', 'turgor-exam-engine'), true, true],
+            [__('Drip content, assignments and lesson discussions', 'turgor-exam-engine'), true, true],
+            [__('Open and free-enrollment courses', 'turgor-exam-engine'), true, true],
+            [__('LearnDash import with verification', 'turgor-exam-engine'), true, true],
+            [__('Exam Mode: question palette, section timers, partial marks', 'turgor-exam-engine'), false, true],
+            [__('Student Dashboard and study streak', 'turgor-exam-engine'), false, true],
+            [__('Import questions from Excel, CSV, Word and Google Sheets', 'turgor-exam-engine'), false, true],
+            [__('Sell courses: WooCommerce, subscriptions, Google Play Billing', 'turgor-exam-engine'), false, true],
+            [__('Course reports and rosters', 'turgor-exam-engine'), false, true],
+            [__('Certificates issued on completion', 'turgor-exam-engine'), false, true],
+            [__('Course ratings and "report a problem"', 'turgor-exam-engine'), false, true],
+            [__('Copy protection, course duplication, CSV student import', 'turgor-exam-engine'), false, true],
+        ];
+
+        $mark = static fn (bool $yes): string => $yes
+            ? '<span aria-hidden="true">&#10003;</span><span class="screen-reader-text">' . esc_html__('Included', 'turgor-exam-engine') . '</span>'
+            : '<span aria-hidden="true">&mdash;</span><span class="screen-reader-text">' . esc_html__('Not included', 'turgor-exam-engine') . '</span>';
+
+        echo '<h2 class="tg-admin__section">' . esc_html__('Free and Pro, side by side', 'turgor-exam-engine') . '</h2>';
+        echo '<div class="tg-upgrade__compare-wrap"><table class="tg-upgrade__compare"><thead><tr>';
+        echo '<th scope="col">' . esc_html__('What you get', 'turgor-exam-engine') . '</th>';
+        echo '<th scope="col">' . esc_html__('Free', 'turgor-exam-engine') . '</th>';
+        echo '<th scope="col">' . esc_html__('Pro', 'turgor-exam-engine') . '</th>';
+        echo '</tr></thead><tbody>';
+
+        foreach ($rows as [$label, $free, $pro]) {
+            echo wp_kses(
+                '<tr><th scope="row">' . esc_html($label) . '</th><td>' . $mark($free) . '</td><td>' . $mark($pro) . '</td></tr>',
+                ['tr' => [], 'th' => ['scope' => true], 'td' => [], 'span' => ['aria-hidden' => true, 'class' => true]]
+            );
+        }
+
+        echo '</tbody></table></div>';
+    }
+
+    /**
+     * The questions someone asks before buying, answered only with what is
+     * already true of the plugin. Price, refund terms and licence details are
+     * not here on purpose - they change, and the sales page on turgorlabs.com
+     * is the one place they are kept.
+     */
+    private static function renderFaq(): void
+    {
+        $questions = [
+            [
+                __('Do I have to rebuild my courses?', 'turgor-exam-engine'),
+                __('No. Pro installs next to this plugin and uses the same courses, quizzes, students and results.', 'turgor-exam-engine'),
+            ],
+            [
+                __('Is the free plugin a trial?', 'turgor-exam-engine'),
+                __('No. It is complete on its own and does not expire. Pro adds features; it does not unlock the ones you already have.', 'turgor-exam-engine'),
+            ],
+            [
+                __('What happens to my content if I stop using Pro?', 'turgor-exam-engine'),
+                __('Your courses, students and progress stay where they are. Only the Pro features switch off.', 'turgor-exam-engine'),
+            ],
+            [
+                __('Where do I ask a question before buying?', 'turgor-exam-engine'),
+                __('On turgorlabs.com, where Pro is sold and supported.', 'turgor-exam-engine'),
+            ],
+        ];
+
+        echo '<h2 class="tg-admin__section">' . esc_html__('Questions people ask', 'turgor-exam-engine') . '</h2>';
+        echo '<div class="tg-upgrade__faq">';
+
+        foreach ($questions as [$question, $answer]) {
+            printf(
+                '<details><summary>%s</summary><p>%s</p></details>',
+                esc_html($question),
+                esc_html($answer)
             );
         }
 

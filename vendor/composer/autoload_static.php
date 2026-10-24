@@ -4,17 +4,17 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInit190cf15ec68f61c3bef19daf62100a50
+class ComposerStaticInit6d63c9e08e90d95007c17c57b3a9c1c8
 {
     public static $prefixLengthsPsr4 = array (
-        'T' =>
+        'T' => 
         array (
             'Turgor\\LMS\\' => 11,
         ),
     );
 
     public static $prefixDirsPsr4 = array (
-        'Turgor\\LMS\\' =>
+        'Turgor\\LMS\\' => 
         array (
             0 => __DIR__ . '/../..' . '/src',
         ),
@@ -27,6 +27,7 @@ class ComposerStaticInit190cf15ec68f61c3bef19daf62100a50
         'Turgor\\LMS\\Access\\Drip' => __DIR__ . '/../..' . '/src/Access/Drip.php',
         'Turgor\\LMS\\Access\\FreeCourseAccess' => __DIR__ . '/../..' . '/src/Access/FreeCourseAccess.php',
         'Turgor\\LMS\\Access\\Roles' => __DIR__ . '/../..' . '/src/Access/Roles.php',
+        'Turgor\\LMS\\Access\\SharedContent' => __DIR__ . '/../..' . '/src/Access/SharedContent.php',
         'Turgor\\LMS\\Admin\\ActivationRedirect' => __DIR__ . '/../..' . '/src/Admin/ActivationRedirect.php',
         'Turgor\\LMS\\Admin\\AssignmentBox' => __DIR__ . '/../..' . '/src/Admin/AssignmentBox.php',
         'Turgor\\LMS\\Admin\\AssignmentsPage' => __DIR__ . '/../..' . '/src/Admin/AssignmentsPage.php',
@@ -86,6 +87,7 @@ class ComposerStaticInit190cf15ec68f61c3bef19daf62100a50
         'Turgor\\LMS\\Cli\\VerifyCommand' => __DIR__ . '/../..' . '/src/Cli/VerifyCommand.php',
         'Turgor\\LMS\\Content\\Blocks' => __DIR__ . '/../..' . '/src/Content/Blocks.php',
         'Turgor\\LMS\\Content\\Brand' => __DIR__ . '/../..' . '/src/Content/Brand.php',
+        'Turgor\\LMS\\Content\\ContentGate' => __DIR__ . '/../..' . '/src/Content/ContentGate.php',
         'Turgor\\LMS\\Content\\CourseArchive' => __DIR__ . '/../..' . '/src/Content/CourseArchive.php',
         'Turgor\\LMS\\Content\\CoursePage' => __DIR__ . '/../..' . '/src/Content/CoursePage.php',
         'Turgor\\LMS\\Content\\ElementorWidgets' => __DIR__ . '/../..' . '/src/Content/ElementorWidgets.php',
@@ -210,15 +212,16 @@ class ComposerStaticInit190cf15ec68f61c3bef19daf62100a50
         'Turgor\\LMS\\Write\\QuizSettings' => __DIR__ . '/../..' . '/src/Write/QuizSettings.php',
         'Turgor\\LMS\\Write\\QuizStructure' => __DIR__ . '/../..' . '/src/Write/QuizStructure.php',
         'Turgor\\LMS\\Write\\QuizWindow' => __DIR__ . '/../..' . '/src/Write/QuizWindow.php',
+        'Turgor\\LMS\\Write\\ReviewPolicy' => __DIR__ . '/../..' . '/src/Write/ReviewPolicy.php',
         'Turgor\\LMS\\Write\\TimeLog' => __DIR__ . '/../..' . '/src/Write/TimeLog.php',
     );
 
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInit190cf15ec68f61c3bef19daf62100a50::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInit190cf15ec68f61c3bef19daf62100a50::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInit190cf15ec68f61c3bef19daf62100a50::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInit6d63c9e08e90d95007c17c57b3a9c1c8::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInit6d63c9e08e90d95007c17c57b3a9c1c8::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInit6d63c9e08e90d95007c17c57b3a9c1c8::$classMap;
 
         }, null, ClassLoader::class);
     }

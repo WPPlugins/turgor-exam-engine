@@ -13,6 +13,7 @@ use Turgor\LMS\Read\PaperReader;
 use Turgor\LMS\Read\QuizReader;
 use Turgor\LMS\Write\QuizAttempt;
 use Turgor\LMS\Write\QuizWindow;
+use Turgor\LMS\Write\ReviewPolicy;
 use Throwable;
 use WP_Error;
 use WP_REST_Request;
@@ -236,6 +237,9 @@ final class QuizAttempts
             return self::noSuchAttempt();
         }
 
+        // Lets the player leave out a Review button that would only be refused.
+        $result['review_available'] = ReviewPolicy::allowed((int) $request['attempt_id']);
+
         return new WP_REST_Response($result, 200);
     }
 
@@ -250,7 +254,18 @@ final class QuizAttempts
     public static function review(WP_REST_Request $request)
     {
         $attemptId = (int) $request['attempt_id'];
-        $review    = PaperReader::review($attemptId);
+
+        // The site or the quiz may hold the answers back until later - see
+        // ReviewPolicy. Checked before the paper is even read.
+        if (! ReviewPolicy::allowed($attemptId)) {
+            return new WP_Error(
+                'tg_review_withheld',
+                'The answers for this quiz are not available yet.',
+                ['status' => 403]
+            );
+        }
+
+        $review = PaperReader::review($attemptId);
 
         if ($review !== null) {
             return new WP_REST_Response($review, 200);

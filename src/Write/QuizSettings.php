@@ -20,7 +20,7 @@ use Turgor\LMS\Schema\Tables;
  * quiz settings screen - "i want better ui than this with simplified and
  * global settings for quiz with option to overwrite individual quiz
  * setting." Full scoping in
- * the design notes, 2026-08-27-quiz-settings-design.md: these four are
+ * the quiz settings design notes: these four are
  * the only settings with real backing to build a global/override layer on
  * top of; everything else on that screen is either dead weight the original
  * quiz engine deliberately never built, or a separate feature decision.

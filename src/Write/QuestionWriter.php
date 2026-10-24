@@ -135,6 +135,7 @@ final class QuestionWriter
                 // created here do not collide with each other.
                 'ld_question_id'   => null,
                 'question_post_id' => null,
+                'created_by'       => get_current_user_id() > 0 ? get_current_user_id() : null,
             ] + self::columns($question));
 
             if ($inserted === false) {
@@ -179,6 +180,48 @@ final class QuestionWriter
      * @param array<string, mixed> $question Same shape as create()'s.
      * @throws RuntimeException if it is not valid, does not exist, or the write fails.
      */
+    /**
+     * May this user change or delete this question?
+     *
+     * The bank is shared by every quiz on the site, so an edit here changes
+     * other people's live papers. Someone who may edit other people's posts
+     * (an administrator or editor) may change any question; everyone else only
+     * the ones they wrote. A question with no recorded author - an imported
+     * one - therefore belongs to the first group only.
+     */
+    public static function canEdit(int $questionId, ?int $userId = null): bool
+    {
+        global $wpdb;
+
+        $userId = $userId ?? get_current_user_id();
+
+        if ($userId <= 0) {
+            return false;
+        }
+
+        // Instructors share the bank too when the site has switched that on.
+        $mayEditAll = user_can($userId, 'edit_others_posts') || \Turgor\LMS\Access\SharedContent::appliesTo($userId);
+
+        if (! $mayEditAll && $questionId > 0) {
+            $author = $wpdb->get_var($wpdb->prepare(
+                'SELECT created_by FROM %i WHERE id = %d',
+                Tables::questions(),
+                $questionId
+            ));
+
+            $mayEditAll = $author !== null && (int) $author === $userId;
+        }
+
+        /**
+         * Filters whether a user may change or delete a question.
+         *
+         * @param bool $allowed    The default answer.
+         * @param int  $questionId The question.
+         * @param int  $userId     The user.
+         */
+        return (bool) apply_filters('turgee_can_edit_question', $mayEditAll, $questionId, $userId);
+    }
+
     public static function update(int $questionId, array $question): void
     {
         global $wpdb;

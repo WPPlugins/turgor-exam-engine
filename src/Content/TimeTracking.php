@@ -7,6 +7,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
+use Turgor\LMS\Access\CourseAccess;
 use Turgor\LMS\Assets;
 use Turgor\LMS\Write\TimeLog;
 
@@ -65,6 +66,12 @@ final class TimeTracking
         ]);
     }
 
+    /** What one ping may claim: the page's interval plus some slack. */
+    private const MAX_CLAIM_SECONDS = 40;
+
+    /** Pings for the same step closer together than this are ignored. */
+    private const MIN_GAP_SECONDS = 10;
+
     public static function handlePing(): void
     {
         if (! is_user_logged_in()) {
@@ -83,7 +90,27 @@ final class TimeTracking
             wp_send_json_error(null, 400);
         }
 
-        $userId   = get_current_user_id();
+        $userId = get_current_user_id();
+
+        // Only time spent on something the student can actually open. Without
+        // this any account could write time against any lesson on the site.
+        if (! CourseAccess::userCanReadStep($userId, $stepId)) {
+            wp_send_json_error(null, 403);
+        }
+
+        // The page pings every INTERVAL seconds, so a ping can claim a little
+        // more than that and no more; and two pings for one step inside a few
+        // seconds are a script, not a reader. Either way the report cannot be
+        // padded by calling this in a loop.
+        $seconds = min($seconds, self::MAX_CLAIM_SECONDS);
+        $gate    = 'turgee_tt_' . md5($userId . '|' . $stepId);
+
+        if (get_transient($gate) !== false) {
+            wp_send_json_success();
+        }
+
+        set_transient($gate, 1, self::MIN_GAP_SECONDS);
+
         $courseId = ElementorWidgets::courseIdFor($stepId, $userId);
         $stepType = $postType === Types::lesson() ? 'lesson' : 'topic';
 
