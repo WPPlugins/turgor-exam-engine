@@ -47,6 +47,8 @@ final class FrontEndLogin
 
     private const PAGE_CACHE = 'turgee_login_page_id';
 
+    private const BLOCK = 'turgor-exam-engine/login';
+
     public static function boot(): void
     {
         add_filter('retrieve_password_message', [self::class, 'rewriteResetLink'], 10, 4);
@@ -342,22 +344,31 @@ final class FrontEndLogin
             $patterns[] = '%' . $wpdb->esc_like('[' . $tag . ' ') . '%';
         }
 
+        // A page built with the Sign-in form block holds the comment, not the
+        // shortcode; has_block() below makes the final call.
+        $blockPattern = '%' . $wpdb->esc_like('<!-- wp:' . self::BLOCK) . '%';
+
         $ids = $wpdb->get_col($wpdb->prepare(
             "SELECT ID FROM %i
               WHERE post_status = 'publish' AND post_type IN ('page', 'post')
-                AND (post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s)
+                AND (post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s)
               ORDER BY ID ASC LIMIT 50",
             $wpdb->posts,
             $patterns[0],
             $patterns[1],
             $patterns[2],
-            $patterns[3]
+            $patterns[3],
+            $blockPattern
         ));
 
         foreach ((array) $ids as $id) {
             $post = get_post((int) $id);
 
-            if ($post instanceof \WP_Post && (has_shortcode($post->post_content, 'turgee_login') || has_shortcode($post->post_content, 'tg_login'))) {
+            if ($post instanceof \WP_Post && (
+                has_shortcode($post->post_content, 'turgee_login')
+                || has_shortcode($post->post_content, 'tg_login')
+                || has_block(self::BLOCK, $post)
+            )) {
                 return (int) $post->ID;
             }
         }

@@ -56,6 +56,9 @@ final class QuizPage
 {
     public const SHORTCODE = 'turgee_quiz';
 
+    /** The Quiz block, which renders the same shortcode. */
+    public const BLOCK = 'turgor-exam-engine/quiz';
+
     /** LearnDash's own tag, read but never registered. Confirmed against sfwd-lms/includes/shortcodes/ld_quiz.php. */
     public const LEARNDASH_SHORTCODE = 'ld_quiz';
 
@@ -148,7 +151,8 @@ final class QuizPage
         // clocks - and it is the sort of thing that gets fixed by removing the
         // shortcode, which then silently changes nothing.
         return ! has_shortcode($content, self::SHORTCODE)
-            && ! has_shortcode($content, Shortcodes::legacyName(self::SHORTCODE));
+            && ! has_shortcode($content, Shortcodes::legacyName(self::SHORTCODE))
+            && ! has_block(self::BLOCK, $content);
     }
 
     /**

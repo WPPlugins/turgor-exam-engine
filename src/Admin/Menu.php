@@ -120,6 +120,7 @@ final class Menu
         }
 
         Chrome::enqueue();
+        VideoGuide::enqueue();
 
         wp_enqueue_style(
             'turgee-overview',
@@ -1311,6 +1312,7 @@ final class Menu
         // Free-against-Pro comparison and the shortcode list are folded below
         // for whoever wants them.
         Onboarding::render();
+        VideoGuide::render();
         self::renderGettingStarted();
 
         echo '<details class="tg-fold"><summary>' . esc_html__('What Turgor Exam Engine does', 'turgor-exam-engine') . '</summary>';
@@ -1441,6 +1443,14 @@ final class Menu
                 '<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>',
                 esc_url($url),
                 esc_html__('Documentation', 'turgor-exam-engine')
+            );
+        }
+
+        if ($file === plugin_basename(TURGEE_FILE)) {
+            $meta[] = sprintf(
+                '<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>',
+                esc_url(ReviewPrompt::REVIEW_URL),
+                esc_html__('Rate this plugin', 'turgor-exam-engine')
             );
         }
 

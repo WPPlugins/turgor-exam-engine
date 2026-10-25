@@ -42,6 +42,9 @@ final class QuizResultsPage
 {
     public const SHORTCODE = 'turgee_quiz_results';
 
+    /** The block that renders the same shortcode; "Create the standard pages" uses it. */
+    public const BLOCK = 'turgor-exam-engine/quiz-results';
+
     public const HANDLE = 'turgee-quiz-results';
 
     /** The exact chart.umd.min.js release vendored at assets/vendor/. */
@@ -84,6 +87,7 @@ final class QuizResultsPage
         if ($post === null || (
             ! has_shortcode($post->post_content, self::SHORTCODE)
             && ! has_shortcode($post->post_content, Shortcodes::legacyName(self::SHORTCODE))
+            && ! has_block(self::BLOCK, $post)
         )) {
             return;
         }

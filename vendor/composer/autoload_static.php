@@ -7,14 +7,14 @@ namespace Composer\Autoload;
 class ComposerStaticInit6d63c9e08e90d95007c17c57b3a9c1c8
 {
     public static $prefixLengthsPsr4 = array (
-        'T' => 
+        'T' =>
         array (
             'Turgor\\LMS\\' => 11,
         ),
     );
 
     public static $prefixDirsPsr4 = array (
-        'Turgor\\LMS\\' => 
+        'Turgor\\LMS\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src',
         ),
@@ -49,11 +49,13 @@ class ComposerStaticInit6d63c9e08e90d95007c17c57b3a9c1c8
         'Turgor\\LMS\\Admin\\Results' => __DIR__ . '/../..' . '/src/Admin/Results.php',
         'Turgor\\LMS\\Admin\\ResultsExport' => __DIR__ . '/../..' . '/src/Admin/ResultsExport.php',
         'Turgor\\LMS\\Admin\\ResultsScope' => __DIR__ . '/../..' . '/src/Admin/ResultsScope.php',
+        'Turgor\\LMS\\Admin\\ReviewPrompt' => __DIR__ . '/../..' . '/src/Admin/ReviewPrompt.php',
         'Turgor\\LMS\\Admin\\SettingsPage' => __DIR__ . '/../..' . '/src/Admin/SettingsPage.php',
         'Turgor\\LMS\\Admin\\SetupPage' => __DIR__ . '/../..' . '/src/Admin/SetupPage.php',
         'Turgor\\LMS\\Admin\\ToolsPage' => __DIR__ . '/../..' . '/src/Admin/ToolsPage.php',
         'Turgor\\LMS\\Admin\\TreeRequest' => __DIR__ . '/../..' . '/src/Admin/TreeRequest.php',
         'Turgor\\LMS\\Admin\\UpgradePage' => __DIR__ . '/../..' . '/src/Admin/UpgradePage.php',
+        'Turgor\\LMS\\Admin\\VideoGuide' => __DIR__ . '/../..' . '/src/Admin/VideoGuide.php',
         'Turgor\\LMS\\Api\\Gate' => __DIR__ . '/../..' . '/src/Api/Gate.php',
         'Turgor\\LMS\\Api\\Handlers\\CompleteLesson' => __DIR__ . '/../..' . '/src/Api/Handlers/CompleteLesson.php',
         'Turgor\\LMS\\Api\\Handlers\\Courses' => __DIR__ . '/../..' . '/src/Api/Handlers/Courses.php',

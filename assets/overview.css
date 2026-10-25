@@ -772,3 +772,34 @@
 	border-bottom: 1px solid #dcdcde;
 	margin-bottom: 1em;
 }
+
+.tg-videoguide {
+    margin: 0 0 20px;
+    padding: 20px 24px;
+    background: #fff;
+    border: 1px solid #c3c4c7;
+    border-left: 4px solid #1a7f4b;
+    border-radius: 4px;
+}
+
+.tg-videoguide h2 {
+    margin: 0 0 6px;
+    padding: 0;
+}
+
+.tg-videoguide__text p {
+    margin: 0 0 12px;
+}
+
+.tg-videoguide__note {
+    margin: 8px 0 0;
+    color: #646970;
+    font-size: 12px;
+}
+
+.tg-videoguide__frame {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 0;
+}

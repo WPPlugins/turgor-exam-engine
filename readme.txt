@@ -4,7 +4,7 @@ Tags: lms, quiz, exam, mock test, online courses
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.9.0
+Stable tag: 0.9.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,6 +13,8 @@ Mock tests and courses for WordPress: negative marking, timed papers in sections
 == Description ==
 
 Turgor Exam Engine is a full LMS for WordPress, built around competitive-exam style tests. Run mock tests with negative marking, timed papers in sections and numeric-range answers, and build the courses that lead up to them, all on your own WordPress site and database - not a hosted service.
+
+[youtube https://youtu.be/yb5U5vdabQY]
 
 Made for coaching institutes, test-series sellers and teachers preparing students for exams like SSC, IBPS, JEE, NEET, GATE and CSIR NET.
 
@@ -134,7 +136,7 @@ Yes. Give them the **Instructor** role. It can write courses, lessons and quizze
 
 = Does this plugin contact any external service? =
 
-No. Turgor Exam Engine makes no requests to outside servers. A lesson video plays from the address you entered for it, loaded by the student's browser or app, not by the plugin. Links to the documentation and to Turgor Exam Engine Pro on turgorlabs.com are ordinary links that only open when you click them.
+No. Turgor Exam Engine makes no requests to outside servers. A lesson video plays from the address you entered for it, loaded by the student's browser or app, not by the plugin. Links to the documentation and to Turgor Exam Engine Pro on turgorlabs.com are ordinary links that only open when you click them. The video guide on the overview page loads from YouTube (youtube-nocookie.com) only after you press its play button.
 
 == Third-party libraries ==
 
@@ -152,6 +154,13 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 7. A student's profile: scores, recent quizzes and activity.
 
 == Changelog ==
+
+= 0.9.1 =
+* Fixed: the "My quiz results" chart was blank on pages built with the plugin's blocks, including the page made by "Create the standard pages". It now draws.
+* Fixed: a Sign in page built with the Sign-in form block is now found as your site's sign-in page, so Sign in links and password-reset emails point at it.
+* Fixed: a quiz that already holds the Quiz block no longer gets a second quiz player added under it.
+* New: a video guide on the overview page - a full walk-through of the plugin. It loads from YouTube only when you press play.
+* New: a "Rate this plugin" link on the Plugins screen, and one polite, dismissible request for a WordPress.org review on the Turgor overview page after two weeks of use. "Maybe later" and "I already did" both stop it.
 
 = 0.9.0 =
 * Security: a lesson's text can no longer be read by someone who is not enrolled through the WordPress REST API, the site's feeds or its search results. Only the lesson's own page checked before.
@@ -359,6 +368,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 0.9.1 =
+Fixes the blank "My quiz results" chart, the Sign in page link and a doubled quiz player on pages built with the plugin's blocks. No database changes.
 
 = 0.9.0 =
 Closes a way to read lesson text without enrolling, and adds answer-review and instructor-sharing options. Two columns are added to the database automatically; nothing else changes unless you switch an option on.
