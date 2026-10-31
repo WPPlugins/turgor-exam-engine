@@ -117,6 +117,57 @@ final class StepContents
     }
 
     /**
+     * The same list for the app, for a lesson with no text of its own - one
+     * that only groups its topics and quizzes. Without it the app opened such
+     * a lesson as a blank page, which students read as "it does not open".
+     *
+     * Names, no links: the lesson's WebView would load a tapped link as the
+     * website, signed out. The app lists the topics under the lesson itself.
+     */
+    public static function outline(int $stepId): string
+    {
+        if ($stepId <= 0) {
+            return '';
+        }
+
+        $isTopic = get_post_type($stepId) === Types::topic();
+        $topics  = $isTopic ? [] : (StructureReader::topics([$stepId])[$stepId] ?? []);
+        $items   = [];
+
+        foreach ($topics as $topic) {
+            $nested = '';
+
+            foreach (QuizReader::forStep((int) $topic['id']) as $quiz) {
+                $nested .= '<li>' . esc_html(sprintf(
+                    /* translators: %s: quiz title */
+                    __('Quiz: %s', 'turgor-exam-engine'),
+                    (string) $quiz['title']
+                )) . '</li>';
+            }
+
+            $items[] = '<li>' . esc_html((string) $topic['title']) . ($nested !== '' ? '<ul>' . $nested . '</ul>' : '') . '</li>';
+        }
+
+        foreach (QuizReader::forStep($stepId) as $quiz) {
+            $items[] = '<li>' . esc_html(sprintf(
+                /* translators: %s: quiz title */
+                __('Quiz: %s', 'turgor-exam-engine'),
+                (string) $quiz['title']
+            )) . '</li>';
+        }
+
+        if ($items === []) {
+            return '';
+        }
+
+        return '<section class="tg-step-contents"><h2>'
+            . esc_html($isTopic ? __('In this sub-lesson', 'turgor-exam-engine') : __('In this lesson', 'turgor-exam-engine'))
+            . '</h2><p>'
+            . esc_html__('Open each part from the lesson list.', 'turgor-exam-engine')
+            . '</p><ul>' . implode('', $items) . '</ul></section>';
+    }
+
+    /**
      * One row, in the syllabus's own markup.
      *
      * Reusing `tg-course-content__step` rather than inventing a parallel set

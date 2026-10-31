@@ -45,7 +45,8 @@ final class FrontEndLogin
     public const LOST_PASSWORD_ACTION = 'turgee_lost_password';
     public const RESET_PASSWORD_ACTION = 'turgee_reset_password';
 
-    private const PAGE_CACHE = 'turgee_login_page_id';
+    // _v2: 0.9.1 started finding block-built Sign in pages, so a "none" cached by 0.9.0 must not outlive the update.
+    private const PAGE_CACHE = 'turgee_login_page_id_v2';
 
     private const BLOCK = 'turgor-exam-engine/login';
 

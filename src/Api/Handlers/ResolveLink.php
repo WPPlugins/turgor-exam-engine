@@ -94,7 +94,7 @@ final class ResolveLink
 
         // url_to_postid() reads the site's own rewrite rules, so it is right
         // for whichever permalink scheme is configured.
-        $post = get_post(url_to_postid($url));
+        $post = get_post(url_to_postid($url)) ?? self::fromQueryVar($parts, $types);
 
         $path = trim((string) ($parts['path'] ?? ''), '/');
 
@@ -106,7 +106,7 @@ final class ResolveLink
         if ($post instanceof WP_Post && self::isOpenable($post, $types)) {
             $own = trim((string) wp_parse_url((string) get_permalink($post), PHP_URL_PATH), '/');
 
-            if ($post->post_type !== Types::course() || $own === $path) {
+            if ($post->post_type !== Types::course() || $own === $path || self::namedInQuery($post, $parts)) {
                 return $post;
             }
         }
@@ -151,6 +151,61 @@ final class ResolveLink
     /**
      * @param string[] $types
      */
+    /**
+     * The post a ?{post type}=slug link names. url_to_postid() ignores those
+     * once pretty permalinks are on, though WordPress still serves them.
+     *
+     * @param array<string, mixed> $parts wp_parse_url() of the link
+     * @param string[]             $types
+     */
+    private static function fromQueryVar(array $parts, array $types): ?WP_Post
+    {
+        parse_str((string) ($parts['query'] ?? ''), $query);
+
+        foreach ($types as $type) {
+            $object = get_post_type_object($type);
+            $var    = $object !== null && is_string($object->query_var) ? $object->query_var : '';
+
+            if ($var === '' || ! isset($query[$var]) || ! is_string($query[$var])) {
+                continue;
+            }
+
+            $post = get_page_by_path(sanitize_title($query[$var]), OBJECT, $type);
+
+            if ($post instanceof WP_Post) {
+                return $post;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether a plain link names this post itself: ?p=22, or ?{post type}=slug.
+     *
+     * Those links have no path to compare with the course's own address, and
+     * there is no nested lesson in them to drop, so the course is the answer.
+     *
+     * @param array<string, mixed> $parts wp_parse_url() of the link
+     */
+    private static function namedInQuery(WP_Post $post, array $parts): bool
+    {
+        if (trim((string) ($parts['path'] ?? ''), '/') !== trim((string) wp_parse_url(home_url('/'), PHP_URL_PATH), '/')) {
+            return false;
+        }
+
+        parse_str((string) ($parts['query'] ?? ''), $query);
+
+        if (isset($query['p']) && absint($query['p']) === (int) $post->ID) {
+            return true;
+        }
+
+        $type = get_post_type_object($post->post_type);
+        $var  = $type !== null && is_string($type->query_var) ? $type->query_var : '';
+
+        return $var !== '' && isset($query[$var]) && sanitize_title((string) $query[$var]) === $post->post_name;
+    }
+
     private static function isOpenable(WP_Post $post, array $types): bool
     {
         return $post->post_status === 'publish' && in_array($post->post_type, $types, true);

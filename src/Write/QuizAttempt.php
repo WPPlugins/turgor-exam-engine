@@ -710,7 +710,23 @@ final class QuizAttempt
     {
         $started = strtotime((string) $attempt->started_at . ' UTC');
 
-        return $started === false ? 0 : max(0, time() - $started);
+        if ($started === false) {
+            return 0;
+        }
+
+        // A timed paper submitted long after its deadline (the tab left open,
+        // the app offline) took the time allowed, not the hours until submit.
+        $end = time();
+
+        if (isset($attempt->ends_at) && $attempt->ends_at !== null) {
+            $deadline = strtotime((string) $attempt->ends_at . ' UTC');
+
+            if ($deadline !== false) {
+                $end = min($end, $deadline);
+            }
+        }
+
+        return max(0, $end - $started);
     }
 
     private static function open(int $attemptId): ?object

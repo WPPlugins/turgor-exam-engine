@@ -57,6 +57,7 @@ class ComposerStaticInit6d63c9e08e90d95007c17c57b3a9c1c8
         'Turgor\\LMS\\Admin\\UpgradePage' => __DIR__ . '/../..' . '/src/Admin/UpgradePage.php',
         'Turgor\\LMS\\Admin\\VideoGuide' => __DIR__ . '/../..' . '/src/Admin/VideoGuide.php',
         'Turgor\\LMS\\Api\\Gate' => __DIR__ . '/../..' . '/src/Api/Gate.php',
+        'Turgor\\LMS\\Api\\Handlers\\CataloguePreview' => __DIR__ . '/../..' . '/src/Api/Handlers/CataloguePreview.php',
         'Turgor\\LMS\\Api\\Handlers\\CompleteLesson' => __DIR__ . '/../..' . '/src/Api/Handlers/CompleteLesson.php',
         'Turgor\\LMS\\Api\\Handlers\\Courses' => __DIR__ . '/../..' . '/src/Api/Handlers/Courses.php',
         'Turgor\\LMS\\Api\\Handlers\\DashboardSummary' => __DIR__ . '/../..' . '/src/Api/Handlers/DashboardSummary.php',

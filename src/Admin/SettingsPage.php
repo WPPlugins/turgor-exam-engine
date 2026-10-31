@@ -10,6 +10,7 @@ if (! defined('ABSPATH')) {
 use Turgor\LMS\Access\FreeCourseAccess;
 use Turgor\LMS\Assets;
 use Turgor\LMS\Access\SharedContent;
+use Turgor\LMS\Api\Handlers\CataloguePreview;
 use Turgor\LMS\Auth\Signup;
 use Turgor\LMS\Content\Brand;
 use Turgor\LMS\Content\LessonComments;
@@ -146,6 +147,7 @@ final class SettingsPage
         self::renderNotifications();
         self::renderEnrollmentNotification();
         self::renderPlayBilling();
+        self::renderAppPreview();
         self::renderDeleteData();
 
         echo '</div>';
@@ -179,6 +181,7 @@ final class SettingsPage
             'notify-course-completed', 'notify-template-course-completed',
             'notify-assignment-graded', 'notify-template-assignment-graded',
             'lesson-comments',
+            'app-preview',
             'delete-data',
         ];
 
@@ -209,6 +212,7 @@ final class SettingsPage
                 'instructors-share'   => self::toggleInstructorsShare($enabled),
                 'delete-data'         => self::toggleDeleteData($enabled),
                 'lesson-comments'     => self::toggleLessonComments($enabled),
+                'app-preview'         => self::toggleAppPreview($enabled),
                 'sign-in-link'        => self::saveSignInLink($text('turgee_sign_in_url'), $text('turgee_sign_in_class')),
                 // Play Billing moved to Turgor Exam Engine Pro - see the matching
                 // 'turgee_lms_play_billing_settings_ui' hook in renderPlayBilling().
@@ -475,6 +479,27 @@ final class SettingsPage
         return $enabled
             ? __('Instructors can now edit each other\'s courses, lessons, sub-lessons and quizzes.', 'turgor-exam-engine')
             : __('Instructors are back to editing only their own courses, lessons, sub-lessons and quizzes.', 'turgor-exam-engine');
+    }
+
+    private static function toggleAppPreview(bool $enabled): string
+    {
+        CataloguePreview::setEnabled($enabled);
+
+        return $enabled
+            ? __('App preview is on. Your published course titles, images and lesson counts can now be read for an app preview.', 'turgor-exam-engine')
+            : __('App preview is off. Your course list is no longer shared for previews.', 'turgor-exam-engine');
+    }
+
+    private static function renderAppPreview(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('App preview', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'Let an app preview tool show your real courses. It shares only what your course pages already show visitors: published course titles, short descriptions, images and lesson counts, plus your site name, icon and brand colour. No lesson text, prices or student data. Off by default.',
+            'turgor-exam-engine'
+        ) . '</p>';
+        self::toggleForm('app-preview', CataloguePreview::enabled());
+        echo '</section>';
     }
 
     private static function renderInstructorsShare(): void

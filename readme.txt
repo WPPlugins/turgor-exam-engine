@@ -4,7 +4,7 @@ Tags: lms, quiz, exam, mock test, online courses
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.9.1
+Stable tag: 0.9.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -154,6 +154,17 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 7. A student's profile: scores, recent quizzes and activity.
 
 == Changelog ==
+
+= 0.9.3 =
+* New: Settings > App preview (off by default). When on, an app preview tool can show your published course titles, short descriptions, images and lesson counts. No lesson text, prices or student data are shared.
+* Fixed: in the app, tapping a plain link to a course (?p=123) opened the browser instead of the course.
+* Fixed: in the app, a lesson with no text of its own showed a blank page. It now lists its topics and quizzes.
+* Fixed: a video tag typed with curly quotes (pasted from a word processor) is now recognised, on the website and in the app.
+
+= 0.9.2 =
+* Fixed: after updating from 0.9.0, a Sign in page built with the Sign-in form block could still be missed for a while. It is found straight away now.
+* Fixed: a timed quiz submitted long after its time ran out (for example a tab left open) no longer counts the extra hours as time spent.
+* New: a short how-to video on the Turgor overview page. Nothing loads from YouTube until you press play.
 
 = 0.9.1 =
 * Fixed: the "My quiz results" chart was blank on pages built with the plugin's blocks, including the page made by "Create the standard pages". It now draws.
@@ -368,6 +379,12 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 0.9.3 =
+Adds an opt-in App preview setting and fixes blank lessons, course links and pasted video tags in the app. No database changes.
+
+= 0.9.2 =
+Fixes a Sign in page that could stay unfound after updating from 0.9.0, and time spent on late-submitted timed quizzes. No database changes.
 
 = 0.9.1 =
 Fixes the blank "My quiz results" chart, the Sign in page link and a doubled quiz player on pages built with the plugin's blocks. No database changes.

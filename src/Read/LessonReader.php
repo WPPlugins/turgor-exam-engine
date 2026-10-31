@@ -7,7 +7,10 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
+use Turgor\LMS\Access\CourseAccess;
+use Turgor\LMS\Content\Types;
 use Turgor\LMS\Render\LessonVideoTag;
+use Turgor\LMS\Render\StepContents;
 use Turgor\LMS\Schema\Tables;
 
 /**
@@ -63,17 +66,35 @@ final class LessonReader
             return null;
         }
 
+        $hasH5p = false;
+
         // A [turgee_video n="2"] tag becomes the placeholder the app draws
-        // its own player over - see Render\LessonVideoTag.
-        $raw = LessonVideoTag::forApp(static fn (): string => self::source($lessonId, $post));
+        // its own player over - see Render\LessonVideoTag. The whole pipeline
+        // runs in app mode, autop()'s do_shortcode() included: a tag first
+        // rendered there in website mode came out as nothing (a REST request
+        // has no current post), and the app then put that video at the top.
+        $html = LessonVideoTag::forApp(static function () use ($lessonId, $post, &$hasH5p): string {
+            // Tags become placeholders before wpautop() too, so it sees a
+            // block <div> rather than a line of text to wrap in a <p>.
+            $raw = LessonVideoTag::forApp(static fn (): string => self::source($lessonId, $post));
 
-        [$raw, $hasH5p] = self::normaliseH5p($raw);
+            [$raw, $hasH5p] = self::normaliseH5p($raw);
 
+            $raw = LessonHtml::stripDocumentWrappers($raw);
+            $raw = LessonHtml::scopeChapterStyles($raw);
+
+            return LessonHtml::autop($raw);
+        });
+
+        $html   = LessonHtml::sortHeadings($html);
         $videos = LessonVideoReader::forStudent($lessonId);
 
-        $raw  = LessonHtml::stripDocumentWrappers($raw);
-        $raw  = LessonHtml::scopeChapterStyles($raw);
-        $html = LessonHtml::sortHeadings(LessonHtml::autop($raw));
+        // A lesson that only groups topics and quizzes has no body. The
+        // website lists them under it; the app got "" and a blank screen.
+        if ($videos === [] && ! $hasH5p && self::isBlank($html)) {
+            $outline = StepContents::outline($lessonId);
+            $html    = $outline !== '' ? $outline : self::courseLink($lessonId, $html);
+        }
 
         return [
             'id'          => $lessonId,
@@ -132,6 +153,42 @@ final class LessonReader
             $courseId,
             gmdate('Y-m-d H:i:s')
         ));
+    }
+
+    /**
+     * A bundle's empty lesson whose link is another course's address - the
+     * website opens that course. The app cannot leave a lesson for a course,
+     * so it says which course to open rather than showing nothing.
+     */
+    private static function courseLink(int $lessonId, string $html): string
+    {
+        $courseId = url_to_postid((string) get_permalink($lessonId));
+
+        // Not when it links to its own course: a bundle keeps such a lesson
+        // on purpose (it is what makes the app show the bundle's card), and
+        // "open the course you are in" helps nobody.
+        if ($courseId <= 0 || $courseId === $lessonId || get_post_type($courseId) !== Types::course()
+            || in_array($courseId, CourseAccess::courseIdsForStep($lessonId), true)) {
+            return $html;
+        }
+
+        return '<p>' . esc_html(sprintf(
+            /* translators: %s: course title */
+            __('This part is a course of its own. Open "%s" from your courses.', 'turgor-exam-engine'),
+            get_the_title($courseId)
+        )) . '</p>';
+    }
+
+    /** No text and nothing visual - styles and wrapper divs only, or nothing. */
+    private static function isBlank(string $html): bool
+    {
+        if (preg_match('/<(?:img|iframe|video|audio|svg|object|embed|canvas|math|table)\b/i', $html) === 1) {
+            return false;
+        }
+
+        $text = (string) preg_replace('/<(style|script)\b[^>]*>.*?<\/\1>/is', '', $html);
+
+        return trim(html_entity_decode(wp_strip_all_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8'), " \t\n\r\0\x0B\u{00A0}") === '';
     }
 
     private static function source(int $lessonId, \WP_Post $post): string

@@ -7,6 +7,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
+use Turgor\LMS\Api\Handlers\CataloguePreview;
 use Turgor\LMS\Api\Handlers\CompleteLesson;
 use Turgor\LMS\Api\Handlers\Courses;
 use Turgor\LMS\Api\Handlers\DashboardSummary;
@@ -84,6 +85,12 @@ final class Routes
      * Links).
      */
     public const RESOLVE_LINK = 'resolve_link';
+
+    /**
+     * The public course list a preview of the site as an app reads. Off until
+     * the site owner turns it on in Settings.
+     */
+    public const CATALOGUE_PREVIEW = 'catalogue_preview';
 
     public static function boot(): void
     {
@@ -423,6 +430,17 @@ final class Routes
                         'validate_callback' => static fn ($value): bool => is_string($value) && $value !== '',
                     ],
                 ],
+            ],
+
+            self::CATALOGUE_PREVIEW => [
+                'route'    => '/catalogue-preview',
+                'methods'  => 'GET',
+                'callback' => [CataloguePreview::class, 'handle'],
+
+                // No login, by design: a preview is built before anyone has
+                // an account. The handler refuses while the owner's setting
+                // is off, and serves only what the course pages already show.
+                'permission_callback' => '__return_true',
             ],
         ];
     }

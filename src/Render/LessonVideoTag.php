@@ -38,7 +38,11 @@ final class LessonVideoTag
 {
     public const SHORTCODE = 'turgee_video';
 
-    private const TAG_PATTERN = '/\[turgee_video(?:\s+n\s*=\s*["\']?(\d+)["\']?)?\s*\/?\]/i';
+    // Any attributes, not only a straight-quoted n: a tag pasted from a word
+    // processor arrives as n=”2″ or n=&#8221;2&#8243;, and a tag this missed
+    // was later rendered outside app mode - to nothing, in a REST request -
+    // so its video moved to the top of the lesson.
+    private const TAG_PATTERN = '/\[turgee_video\b([^\]]*)\]/i';
 
     /** @var array<int, array<int, true>> Step id => the numbers drawn by a tag on this request. */
     private static array $placed = [];
@@ -55,7 +59,7 @@ final class LessonVideoTag
      */
     public static function shortcode($atts): string
     {
-        $n = self::number(is_array($atts) ? ($atts['n'] ?? '') : '');
+        $n = self::number(is_array($atts) ? (string) ($atts['n'] ?? $atts[0] ?? '') : '');
 
         if (self::$forApp) {
             return Kses::html(self::slot($n));
@@ -112,9 +116,22 @@ final class LessonVideoTag
 
         return (string) preg_replace_callback(
             self::TAG_PATTERN,
-            static fn (array $m): string => self::slot(self::number($m[1] ?? '')),
+            static fn (array $m): string => self::slot(self::number(self::attribute($m[1]))),
             $html
         );
+    }
+
+    /** The n="..." value in a tag's attribute text, whatever its quotes. */
+    private static function attribute(string $atts): string
+    {
+        $atts = html_entity_decode($atts, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        if (preg_match('/\bn\s*=\s*\D{0,3}?(\d+)/iu', $atts, $m) === 1) {
+            return $m[1];
+        }
+
+        // [turgee_video 2], as the shortcode itself reads it.
+        return preg_match('/^\s*(\d+)\s*\/?\s*$/', $atts, $m) === 1 ? $m[1] : '';
     }
 
     public static function slot(int $n): string
@@ -129,10 +146,14 @@ final class LessonVideoTag
         self::$forApp = false;
     }
 
-    /** No number, or not a number, means video 1. */
+    /**
+     * No number, or not a number, means video 1. Curly quotes or their
+     * entities around the number (”2″, &#8221;2&#8243;) are not part of it.
+     */
     private static function number(string $value): int
     {
-        $n = absint($value);
+        $value = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $n     = preg_match('/\d+/', $value, $m) === 1 ? absint($m[0]) : 0;
 
         return $n > 0 ? $n : 1;
     }

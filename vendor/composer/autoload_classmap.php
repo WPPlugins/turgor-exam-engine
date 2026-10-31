@@ -42,6 +42,7 @@ return array(
     'Turgor\\LMS\\Admin\\UpgradePage' => $baseDir . '/src/Admin/UpgradePage.php',
     'Turgor\\LMS\\Admin\\VideoGuide' => $baseDir . '/src/Admin/VideoGuide.php',
     'Turgor\\LMS\\Api\\Gate' => $baseDir . '/src/Api/Gate.php',
+    'Turgor\\LMS\\Api\\Handlers\\CataloguePreview' => $baseDir . '/src/Api/Handlers/CataloguePreview.php',
     'Turgor\\LMS\\Api\\Handlers\\CompleteLesson' => $baseDir . '/src/Api/Handlers/CompleteLesson.php',
     'Turgor\\LMS\\Api\\Handlers\\Courses' => $baseDir . '/src/Api/Handlers/Courses.php',
     'Turgor\\LMS\\Api\\Handlers\\DashboardSummary' => $baseDir . '/src/Api/Handlers/DashboardSummary.php',
