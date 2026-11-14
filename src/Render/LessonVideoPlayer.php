@@ -8,6 +8,7 @@ if (! defined('ABSPATH')) {
 }
 
 use Turgor\LMS\Assets;
+use Turgor\LMS\Read\LessonVideoEmbed;
 
 /**
  * A lesson video on the website: the browser's own <video> player, with
@@ -15,6 +16,9 @@ use Turgor\LMS\Assets;
  *
  * Drawn wherever the lesson text has the video's [turgee_video n="2"] tag
  * (Render\LessonVideoTag), or above the lesson for a video with no tag.
+ *
+ * A YouTube or Vimeo link is a web page, not a file, so it gets that
+ * site's player instead, loaded only when pressed - see embed().
  *
  * The same behaviour as the Android app where it costs a few lines of
  * script (assets/lesson-video.js): the speed is remembered across videos,
@@ -51,15 +55,23 @@ final class LessonVideoPlayer
          */
         do_action('turgee_lesson_video_rendered', $stepId, $video);
 
-        $poster = $video['poster'] !== null ? ' poster="' . esc_url($video['poster']) . '"' : '';
+        $embed = LessonVideoEmbed::parse($video['url']);
 
-        $html  = '<figure class="tg-video" data-tg-video data-tg-step="' . (int) $stepId . '" data-tg-video-n="' . (int) $video['n'] . '">';
+        $html  = '<figure class="tg-video' . ($embed !== null ? ' tg-video--embed' : '') . '" data-tg-video data-tg-step="' . (int) $stepId . '" data-tg-video-n="' . (int) $video['n'] . '">';
         if ($video['title'] !== null) {
             $html .= '<figcaption class="tg-video__caption">' . esc_html($video['title']) . '</figcaption>';
         }
+
+        if ($embed !== null) {
+            return $html . self::embed($embed, $video) . self::chapters($video) . '</figure>';
+        }
+
+        $poster = $video['poster'] !== null ? ' poster="' . esc_url($video['poster']) . '"' : '';
+        $type   = self::mimeType($video['url']);
+
         $html .= '<div class="tg-video__frame">';
         $html .= '<video controls preload="metadata" playsinline controlslist="nodownload"' . $poster . '>';
-        $html .= '<source src="' . esc_url($video['url']) . '" type="video/mp4">';
+        $html .= '<source src="' . esc_url($video['url']) . '"' . ($type !== '' ? ' type="' . esc_attr($type) . '"' : '') . '>';
         foreach (self::tracks($stepId, $video) as $track) {
             $html .= '<track kind="captions" src="' . esc_url($track['src']) . '" label="' . esc_attr($track['label']) . '"'
                 . ($track['srclang'] !== '' ? ' srclang="' . esc_attr($track['srclang']) . '"' : '')
@@ -76,19 +88,81 @@ final class LessonVideoPlayer
         $html .= '</select></label>';
         $html .= '</div>';
 
-        if ($video['chapters'] !== []) {
-            $html .= '<ol class="tg-video__chapters" aria-label="' . esc_attr__('Chapters', 'turgor-exam-engine') . '">';
-            foreach ($video['chapters'] as $chapter) {
-                $start  = (int) $chapter['start'];
-                $html  .= '<li><button type="button" data-tg-video-start="' . $start . '">'
-                    . '<span class="tg-video__time">' . esc_html(self::time($start)) . '</span> '
-                    . '<span class="tg-video__title">' . esc_html((string) $chapter['title']) . '</span>'
-                    . '</button></li>';
-            }
-            $html .= '</ol>';
+        return $html . self::chapters($video) . '</figure>';
+    }
+
+    /**
+     * A YouTube or Vimeo video: a link to it that the script turns into the
+     * provider's player when pressed. NOTHING LOADS FROM THE PROVIDER BEFORE
+     * THAT - no iframe, no thumbnail - so a lesson page sets no third-party
+     * cookie on a student who never plays it. With scripts off the link
+     * opens the video on the provider's site.
+     *
+     * @param array{provider:string, id:string, hash:?string} $embed
+     * @param array $video
+     */
+    private static function embed(array $embed, array $video): string
+    {
+        $name = LessonVideoEmbed::providerName($embed['provider']);
+
+        $html  = '<div class="tg-video__frame">';
+        $html .= '<a class="tg-video__embed" href="' . esc_url(LessonVideoEmbed::watchUrl($embed)) . '" target="_blank" rel="noopener"'
+            . ' data-tg-video-embed="' . esc_url(LessonVideoEmbed::embedUrl($embed)) . '"'
+            . ' data-tg-video-provider="' . esc_attr($embed['provider']) . '"'
+            . ' data-tg-video-label="' . esc_attr($video['title'] ?? $name) . '">';
+        if ($video['poster'] !== null) {
+            $html .= '<img class="tg-video__poster" src="' . esc_url($video['poster']) . '" alt="" loading="lazy">';
+        }
+        $html .= '<span class="tg-video__play" aria-hidden="true"></span>';
+        $html .= '<span class="tg-video__embed-note">' . esc_html(sprintf(
+            /* translators: %s: YouTube or Vimeo */
+            __('Play video (loads from %s)', 'turgor-exam-engine'),
+            $name
+        )) . '</span>';
+        $html .= '</a></div>';
+
+        return $html;
+    }
+
+    /** @param array $video */
+    private static function chapters(array $video): string
+    {
+        if ($video['chapters'] === []) {
+            return '';
         }
 
-        return $html . '</figure>';
+        $html = '<ol class="tg-video__chapters" aria-label="' . esc_attr__('Chapters', 'turgor-exam-engine') . '">';
+        foreach ($video['chapters'] as $chapter) {
+            $start = (int) $chapter['start'];
+            $html .= '<li><button type="button" data-tg-video-start="' . $start . '">'
+                . '<span class="tg-video__time">' . esc_html(self::time($start)) . '</span> '
+                . '<span class="tg-video__title">' . esc_html((string) $chapter['title']) . '</span>'
+                . '</button></li>';
+        }
+
+        return $html . '</ol>';
+    }
+
+    /**
+     * The <source> type from the file's extension. Unknown (a signed CDN
+     * address with none) is left out, so the browser sniffs the file
+     * rather than refusing a type it was wrongly told. A .mov is usually
+     * H.264 and plays as MP4; declared as video/quicktime most browsers
+     * would skip it.
+     */
+    private static function mimeType(string $url): string
+    {
+        $path = strtolower((string) wp_parse_url($url, PHP_URL_PATH));
+        $ext  = pathinfo($path, PATHINFO_EXTENSION);
+
+        return [
+            'mp4'  => 'video/mp4',
+            'm4v'  => 'video/mp4',
+            'mov'  => 'video/mp4',
+            'webm' => 'video/webm',
+            'ogv'  => 'video/ogg',
+            'ogg'  => 'video/ogg',
+        ][$ext] ?? '';
     }
 
     /**

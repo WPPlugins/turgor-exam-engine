@@ -4,7 +4,7 @@ Tags: lms, quiz, exam, mock test, online courses
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.9.3
+Stable tag: 0.9.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -14,7 +14,9 @@ Mock tests and courses for WordPress: negative marking, timed papers in sections
 
 Turgor Exam Engine is a full LMS for WordPress, built around competitive-exam style tests. Run mock tests with negative marking, timed papers in sections and numeric-range answers, and build the courses that lead up to them, all on your own WordPress site and database - not a hosted service.
 
-[youtube https://youtu.be/yb5U5vdabQY]
+[youtube https://youtu.be/_X1uFP8z_6A]
+
+Want the full walkthrough? Watch the [Turgor Exam Engine full guide](https://youtu.be/yb5U5vdabQY).
 
 Made for coaching institutes, test-series sellers and teachers preparing students for exams like SSC, IBPS, JEE, NEET, GATE and CSIR NET.
 
@@ -154,6 +156,30 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 7. A student's profile: scores, recent quizzes and activity.
 
 == Changelog ==
+
+= 0.9.6 =
+* New: Settings > Student pages. Choose a My courses page, where students land after signing in, where they go after signing out, and a menu that gets a "Sign in" / "My courses" link. With no My courses page, sign-in works as before.
+* New: a student who signs in without asking for a page goes to My courses, not the bare WordPress profile screen. Staff still go to the dashboard.
+* New: after signing out of a lesson or quiz, students land on its course page rather than a "Please sign in" notice.
+* New: the Sign in page, opened when already signed in, offers "Continue where you were" and "Go to my courses" instead of a dead end.
+* New: the profile page shows "Continue" or "Start" with the next lesson for each course. With no courses, it links to the course list and says which account is signed in.
+* New: a course's Buy box tells a student who already bought it how to sign in, or which account they are signed in with.
+* New: [turgee_login_button account="yes"] adds a My courses link next to Sign out.
+* New: Settings > Brand colour and font takes an optional font, and lesson text is held to a readable width.
+* Fixed: themes that underline links (such as Astra) no longer underline the plugin's buttons, tiles and cards.
+* Fixed: with no brand colour set, the plugin uses Astra's or Kadence's primary colour before falling back to blue.
+
+= 0.9.5 =
+* New: YouTube and Vimeo links play in lessons. Nothing loads from YouTube or Vimeo until the student presses play, and chapter buttons start the video at that chapter.
+* New: in the lesson editor, an "Insert into lesson" button puts a video's tag where you are in the text, and "Copy" copies it.
+* New: the lesson editor warns about a video tag with no video, a link that is not a video file (such as a Google Drive sharing page), and that anyone can watch a YouTube or Vimeo video. Each video has a preview.
+* New: a video chosen from the media library keeps working if your site's address changes, and its length is filled in from the file.
+* Fixed: in the app, a tag whose video was removed no longer leaves an empty box.
+* Fixed: WebM and other non-MP4 video files are no longer labelled as MP4.
+* Changed: when video hosting signs your video links, lesson pages with videos are no longer kept by page-caching plugins, so students never get an expired link.
+
+= 0.9.4 =
+* New: Settings > Videos inside lessons, with separate switches for the website and the app. For example, keep lesson videos on the website but hide them inside app lessons when your app has its own video screen. Both are on by default, and nothing is deleted when you switch one off.
 
 = 0.9.3 =
 * New: Settings > App preview (off by default). When on, an app preview tool can show your published course titles, short descriptions, images and lesson counts. No lesson text, prices or student data are shared.
@@ -379,6 +405,15 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 0.9.6 =
+Adds Settings > Student pages (My courses page, where students land after signing in and out, and an account menu link), a brand font and readable lesson width. Includes 0.9.4 and 0.9.5. No database changes.
+
+= 0.9.5 =
+YouTube and Vimeo links play in lessons, plus an Insert into lesson button and checks in the lesson editor. Adds one database column, added automatically.
+
+= 0.9.4 =
+Adds Settings > Videos inside lessons, to show or hide lesson videos separately on the website and in the app. On by default. No database changes.
 
 = 0.9.3 =
 Adds an opt-in App preview setting and fixes blank lessons, course links and pasted video tags in the app. No database changes.

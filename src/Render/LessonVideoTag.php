@@ -8,6 +8,7 @@ if (! defined('ABSPATH')) {
 }
 
 use Turgor\LMS\Access\CourseAccess;
+use Turgor\LMS\Content\LessonVideoDisplay;
 use Turgor\LMS\Content\Types;
 use Turgor\LMS\Read\LessonVideoReader;
 
@@ -60,6 +61,13 @@ final class LessonVideoTag
     public static function shortcode($atts): string
     {
         $n = self::number(is_array($atts) ? (string) ($atts['n'] ?? $atts[0] ?? '') : '');
+
+        // Videos switched off in Settings for where this is drawn: the tag
+        // leaves nothing - not even the app's placeholder, which would hold
+        // an empty 16:9 gap open.
+        if (! (self::$forApp ? LessonVideoDisplay::inApp() : LessonVideoDisplay::onWebsite())) {
+            return '';
+        }
 
         if (self::$forApp) {
             return Kses::html(self::slot($n));
@@ -114,9 +122,11 @@ final class LessonVideoTag
             self::$forApp = $previous;
         }
 
+        $shown = LessonVideoDisplay::inApp();
+
         return (string) preg_replace_callback(
             self::TAG_PATTERN,
-            static fn (array $m): string => self::slot(self::number(self::attribute($m[1]))),
+            static fn (array $m): string => $shown ? self::slot(self::number(self::attribute($m[1]))) : '',
             $html
         );
     }
@@ -132,6 +142,42 @@ final class LessonVideoTag
 
         // [turgee_video 2], as the shortcode itself reads it.
         return preg_match('/^\s*(\d+)\s*\/?\s*$/', $atts, $m) === 1 ? $m[1] : '';
+    }
+
+    /**
+     * The video numbers tagged in this text, in order, each once - for the
+     * lesson editor's check of tags against videos.
+     *
+     * @return int[]
+     */
+    public static function numbersIn(string $text): array
+    {
+        if (preg_match_all(self::TAG_PATTERN, $text, $matches) === 0) {
+            return [];
+        }
+
+        return array_values(array_unique(array_map(
+            static fn (string $atts): int => self::number(self::attribute($atts)),
+            $matches[1]
+        )));
+    }
+
+    /**
+     * $html with every app placeholder for a video not in $numbers removed.
+     *
+     * A tag whose video was deleted, or whose address cannot play (a CDN
+     * path without video hosting), would otherwise leave an empty slot -
+     * and the app holds a slot open as a blank 16:9 box.
+     *
+     * @param int[] $numbers The videos the lesson actually has.
+     */
+    public static function withoutEmptySlots(string $html, array $numbers): string
+    {
+        return (string) preg_replace_callback(
+            '#<div class="lb-video-slot" data-lb-video="(\d+)"></div>#',
+            static fn (array $m): string => in_array((int) $m[1], $numbers, true) ? $m[0] : '',
+            $html
+        );
     }
 
     public static function slot(int $n): string

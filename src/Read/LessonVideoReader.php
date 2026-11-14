@@ -24,7 +24,11 @@ final class LessonVideoReader
     /**
      * The videos as the editor set them, by number. For the lesson editor.
      *
-     * @return array<int, array{position:int, title:?string, source:string, poster:?string, duration:?int, chapters:array<int, array{title:string, start:int}>}>
+     * A video chosen from the media library carries its attachment_id, and
+     * its source is that file's address now rather than as saved - the
+     * stored URL is only the fallback for a file since deleted.
+     *
+     * @return array<int, array{position:int, title:?string, source:string, attachment_id:?int, poster:?string, duration:?int, chapters:array<int, array{title:string, start:int}>}>
      */
     public static function stored(int $stepId): array
     {
@@ -35,7 +39,7 @@ final class LessonVideoReader
         }
 
         $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT position, title, source, poster, duration_seconds, chapters FROM %i WHERE step_id = %d AND source <> '' ORDER BY position",
+            "SELECT position, title, source, attachment_id, poster, duration_seconds, chapters FROM %i WHERE step_id = %d AND source <> '' ORDER BY position",
             Tables::lessonVideos(),
             $stepId
         ), ARRAY_A);
@@ -43,15 +47,18 @@ final class LessonVideoReader
         $videos = [];
 
         foreach (is_array($rows) ? $rows : [] as $row) {
-            $chapters = json_decode((string) ($row['chapters'] ?? ''), true);
+            $chapters     = json_decode((string) ($row['chapters'] ?? ''), true);
+            $attachmentId = $row['attachment_id'] !== null ? (int) $row['attachment_id'] : null;
+            $current      = $attachmentId !== null ? wp_get_attachment_url($attachmentId) : false;
 
             $videos[] = [
-                'position' => (int) $row['position'],
-                'title'    => $row['title'] !== null && $row['title'] !== '' ? (string) $row['title'] : null,
-                'source'   => (string) $row['source'],
-                'poster'   => $row['poster'] !== null && $row['poster'] !== '' ? (string) $row['poster'] : null,
-                'duration' => $row['duration_seconds'] !== null ? (int) $row['duration_seconds'] : null,
-                'chapters' => is_array($chapters) ? array_values($chapters) : [],
+                'position'      => (int) $row['position'],
+                'title'         => $row['title'] !== null && $row['title'] !== '' ? (string) $row['title'] : null,
+                'source'        => is_string($current) && $current !== '' ? $current : (string) $row['source'],
+                'attachment_id' => $attachmentId,
+                'poster'        => $row['poster'] !== null && $row['poster'] !== '' ? (string) $row['poster'] : null,
+                'duration'      => $row['duration_seconds'] !== null ? (int) $row['duration_seconds'] : null,
+                'chapters'      => is_array($chapters) ? array_values($chapters) : [],
             ];
         }
 
@@ -69,7 +76,7 @@ final class LessonVideoReader
      * whose source cannot be turned into a playable URL (see
      * LessonVideoUrls) is left out.
      *
-     * @return array<int, array{n:int, title:?string, url:string, poster:?string, duration:?int, chapters:array<int, array{title:string, start:int}>}>
+     * @return array<int, array{n:int, title:?string, url:string, poster:?string, duration:?int, chapters:array<int, array{title:string, start:int}>, type:string, embed_url:?string}>
      */
     public static function forStudent(int $stepId): array
     {
@@ -82,13 +89,21 @@ final class LessonVideoReader
                 continue;
             }
 
+            $embed = LessonVideoEmbed::parse($url);
+
             $video = [
-                'n'        => $stored['position'],
-                'title'    => $stored['title'],
-                'url'      => $url,
-                'poster'   => $stored['poster'],
-                'duration' => $stored['duration'],
-                'chapters' => $stored['chapters'],
+                'n'         => $stored['position'],
+                'title'     => $stored['title'],
+                'url'       => $url,
+                'poster'    => $stored['poster'],
+                'duration'  => $stored['duration'],
+                'chapters'  => $stored['chapters'],
+
+                // "file" plays in a video player; "youtube" / "vimeo" is a
+                // page on that site, played in its own player from
+                // embed_url (see LessonVideoEmbed).
+                'type'      => $embed !== null ? $embed['provider'] : 'file',
+                'embed_url' => $embed !== null ? LessonVideoEmbed::embedUrl($embed) : null,
             ];
 
             // An add-on may add keys (Pro adds `captions`); the ones above

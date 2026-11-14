@@ -905,17 +905,26 @@ a.tg-quiz__button:focus-visible {
    Resolution order:
      1. --tg-brand, set by a site owner on :root (or any ancestor)
      2. the theme's --wp--preset--color--primary
-     3. a neutral blue
+     3. Astra's or Kadence's primary colour, for themes that declare
+        their palette under their own names
+     4. a neutral blue
    To go back to the plain, colour-free look this stylesheet used to have,
-   set  --tg-accent: currentColor;  on :root. :where() keeps every rule here
+   set  --tg-brand: currentColor;  on :root. :where() keeps every rule here
    at zero specificity so a theme or Customizer rule always wins. */
 
-:where(.tg-course-page, .tg-catalog, .tg-step-chrome, .tg-step-sticky, .tg-quiz, .tg-profile, .tg-locked) {
-	--tg-accent: var(--tg-brand, var(--wp--preset--color--primary, #2563eb));
-	--tg-on-accent: var(--tg-brand-contrast, #fff);
+/* Values a site or add-on may set once on :root. Declared on :where(:root)
+   (zero specificity) rather than on the containers below, so that a
+   :root rule of any specificity overrides them instead of being shadowed. */
+
+:where(:root) {
 	--tg-ok: #1e8e3e;
 	--tg-danger: #b3261e;
 	--tg-radius: 10px;
+}
+
+:where(.tg-course-page, .tg-catalog, .tg-step-chrome, .tg-step-sticky, .tg-quiz, .tg-profile, .tg-locked) {
+	--tg-accent: var(--tg-brand, var(--wp--preset--color--primary, var(--ast-global-color-0, var(--global-palette1, #2563eb))));
+	--tg-on-accent: var(--tg-brand-contrast, #fff);
 	/* An add-on can set --tg-font; unset, the theme's own font is kept. */
 	font-family: var(--tg-font, inherit);
 	/* For TEXT: pulled toward the theme's own text colour, so it keeps its
@@ -1397,4 +1406,19 @@ html:has(body.tg-quiz-focus) {
 .tg-quiz__passage-text img {
 	max-width: 100%;
 	height: auto;
+}
+
+/* ---------------------------------------------------------------
+   Themes that underline links
+   ---------------------------------------------------------------
+   Some themes underline every link inside post content with a rule like
+   `.single .entry-content a` (two classes and an element). That outranks
+   the plain resets above and puts an underline through buttons and tiles
+   that are links only in markup. Repeating the reset with `body` in front
+   wins over such rules without !important; hover underlines that are part
+   of this design are restated at the same weight. */
+
+body [data-tg-quiz] a.tg-quiz__button,
+body [data-tg-quiz] a.tg-quiz__button:is(:hover, :focus-visible) {
+	text-decoration: none;
 }

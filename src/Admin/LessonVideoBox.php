@@ -9,6 +9,7 @@ if (! defined('ABSPATH')) {
 
 use Turgor\LMS\Assets;
 use Turgor\LMS\Content\Types;
+use Turgor\LMS\Read\LessonVideoEmbed;
 use Turgor\LMS\Read\LessonVideoReader;
 use Turgor\LMS\Read\LessonVideoUrls;
 use Turgor\LMS\Render\LessonVideoTag;
@@ -78,6 +79,11 @@ final class LessonVideoBox
             Assets::version('lesson-video-admin.js'),
             true
         );
+
+        wp_localize_script('turgee-lesson-video-admin', 'turgeeLessonVideo', [
+            'inserted' => __('Inserted', 'turgor-exam-engine'),
+            'copied'   => __('Copied', 'turgor-exam-engine'),
+        ]);
     }
 
     public static function render(WP_Post $post): void
@@ -96,24 +102,38 @@ final class LessonVideoBox
             'turgor-exam-engine'
         ) . '</p>';
 
+        // Tags in the saved text with no video behind them play nothing -
+        // say so, rather than leave the editor to find the gap on the page.
+        $tagged  = LessonVideoTag::numbersIn((string) $post->post_content);
+        $orphans = array_values(array_diff($tagged, array_column($stored, 'position')));
+
+        if ($orphans !== []) {
+            echo '<div class="notice notice-warning inline"><p>' . esc_html(sprintf(
+                /* translators: %s: tags such as [turgee_video n="3"] */
+                __('The lesson text has a tag for a video that is not set here, so nothing plays there: %s. Add the video below, or remove the tag from the text.', 'turgor-exam-engine'),
+                implode(', ', array_map(static fn (int $n): string => '[' . LessonVideoTag::SHORTCODE . ' n="' . $n . '"]', $orphans))
+            )) . '</p></div>';
+        }
+
         echo '<div data-tg-videos>';
 
         $next = 1;
 
         foreach ($stored as $index => $video) {
-            self::renderRow($post->ID, $index, $video);
+            self::renderRow($post->ID, $index, $video, false, in_array($video['position'], $tagged, true));
             $next = max($next, $video['position'] + 1);
         }
 
         // The empty row for the next video. The script clones it for "Add
         // another video"; without the script, save and a new one appears.
         self::renderRow($post->ID, count($stored), [
-            'position' => $next,
-            'title'    => null,
-            'source'   => '',
-            'poster'   => null,
-            'duration' => null,
-            'chapters' => [],
+            'position'      => $next,
+            'title'         => null,
+            'source'        => '',
+            'attachment_id' => null,
+            'poster'        => null,
+            'duration'      => null,
+            'chapters'      => [],
         ], true);
 
         echo '</div>';
@@ -122,9 +142,10 @@ final class LessonVideoBox
     }
 
     /**
-     * @param array{position:int, title:?string, source:string, poster:?string, duration:?int, chapters:array<int, array{title:string, start:int}>} $video
+     * @param array{position:int, title:?string, source:string, attachment_id?:?int, poster:?string, duration:?int, chapters:array<int, array{title:string, start:int}>} $video
+     * @param bool $tagged Whether the saved lesson text has this video's tag.
      */
-    private static function renderRow(int $postId, int $index, array $video, bool $blank = false): void
+    private static function renderRow(int $postId, int $index, array $video, bool $blank = false, bool $tagged = true): void
     {
         $name     = self::FIELD . '[' . $index . ']';
         $id       = 'tg-video-' . $index;
@@ -137,12 +158,19 @@ final class LessonVideoBox
             . '</legend>';
 
         echo '<input type="hidden" name="' . esc_attr($name . '[position]') . '" value="' . esc_attr((string) $position) . '" data-tg-video-position>';
+        echo '<input type="hidden" name="' . esc_attr($name . '[attachment_id]') . '" value="' . esc_attr((string) ($video['attachment_id'] ?? '')) . '" data-tg-video-attachment>';
 
         echo '<table class="form-table" role="presentation"><tbody>';
 
         echo '<tr><th scope="row">' . esc_html__('Tag', 'turgor-exam-engine') . '</th><td>';
         echo '<code data-tg-video-tag>' . esc_html($tag) . '</code>';
-        echo '<p class="description">' . esc_html__('Paste this into the lesson text where the video should play.', 'turgor-exam-engine') . '</p>';
+        // Shown by the script, which can reach the editor and clipboard.
+        echo ' <button type="button" class="button button-small" data-tg-video-insert hidden>' . esc_html__('Insert into lesson', 'turgor-exam-engine') . '</button>';
+        echo ' <button type="button" class="button button-small" data-tg-video-copy hidden>' . esc_html__('Copy', 'turgor-exam-engine') . '</button>';
+        echo '<p class="description">' . esc_html__('Put this in the lesson text where the video should play: click in the text first, then Insert into lesson - or copy and paste it.', 'turgor-exam-engine') . '</p>';
+        if (! $blank && ! $tagged) {
+            echo '<p class="description">' . esc_html__('This tag is not in the lesson text yet, so this video plays above the lesson.', 'turgor-exam-engine') . '</p>';
+        }
         echo '</td></tr>';
 
         echo '<tr><th scope="row"><label for="' . esc_attr($id . '-title') . '">' . esc_html__('Title', 'turgor-exam-engine') . '</label></th><td>';
@@ -154,16 +182,48 @@ final class LessonVideoBox
         echo '<input type="text" class="large-text code" id="' . esc_attr($id . '-source') . '" name="' . esc_attr($name . '[source]') . '" value="' . esc_attr($video['source']) . '" data-tg-video-source>';
         echo ' <button type="button" class="button" data-tg-video-pick="video">' . esc_html__('Choose video', 'turgor-exam-engine') . '</button>';
         echo '<p class="description">' . esc_html__(
-            'An MP4 from the media library, or its full URL. With Turgor Exam Engine Pro\'s video hosting, a path on your video CDN (such as /videos/lac_operon.mp4).',
+            'An MP4 from the media library, the full URL of a video file, or a YouTube or Vimeo link. With Turgor Exam Engine Pro\'s video hosting, a path on your video CDN (such as /videos/lac_operon.mp4).',
             'turgor-exam-engine'
         ) . '</p>';
-        if ($video['source'] !== '' && LessonVideoUrls::playable($video['source'], $postId, $position) === null) {
-            echo '<p class="description" style="color:#b32d2e">' . esc_html__(
+        $playable = $video['source'] !== '' ? LessonVideoUrls::playable($video['source'], $postId, $position) : null;
+        $embed    = $playable !== null ? LessonVideoEmbed::parse($playable) : null;
+
+        if ($video['source'] !== '' && $playable === null) {
+            echo '<p class="description tg-video-warning" style="color:#b32d2e">' . esc_html__(
                 'Students will not see this video: a CDN path plays only once video hosting is set up in Turgor Exam Engine Pro. Use a full URL, or choose the video from the media library.',
+                'turgor-exam-engine'
+            ) . '</p>';
+        } elseif ($embed !== null) {
+            echo '<p class="description tg-video-warning">' . esc_html(sprintf(
+                /* translators: %1$s: YouTube or Vimeo */
+                __('A %1$s video: it plays in %1$s\'s own player, which loads only when the student presses play. Anyone with the link can watch it there, so for a paid video use your own file or video hosting instead.', 'turgor-exam-engine'),
+                LessonVideoEmbed::providerName($embed['provider'])
+            )) . '</p>';
+        } elseif ($playable !== null && $video['source'][0] !== '/' && ! LessonVideoEmbed::looksLikeFile($playable)) {
+            echo '<p class="description tg-video-warning" style="color:#b32d2e">' . esc_html__(
+                'This address does not end in .mp4 or another video file type. If it is a web page (a sharing link from Google Drive or Dropbox, say) rather than the file itself, students get a player that does not play. YouTube and Vimeo links work.',
                 'turgor-exam-engine'
             ) . '</p>';
         }
         echo '</td></tr>';
+
+        // What students get, without leaving the editor. preload="none":
+        // nothing downloads until the editor presses play.
+        if ($playable !== null) {
+            echo '<tr><th scope="row">' . esc_html__('Preview', 'turgor-exam-engine') . '</th><td>';
+            if ($embed !== null) {
+                echo '<a href="' . esc_url(LessonVideoEmbed::watchUrl($embed)) . '" target="_blank" rel="noopener">' . esc_html(sprintf(
+                    /* translators: %s: YouTube or Vimeo */
+                    __('Open on %s', 'turgor-exam-engine'),
+                    LessonVideoEmbed::providerName($embed['provider'])
+                )) . '</a>';
+            } else {
+                echo '<video controls preload="none" style="max-width:360px;width:100%;background:#000"'
+                    . ($video['poster'] !== null ? ' poster="' . esc_url($video['poster']) . '"' : '')
+                    . ' src="' . esc_url($playable) . '"></video>';
+            }
+            echo '</td></tr>';
+        }
 
         echo '<tr><th scope="row"><label for="' . esc_attr($id . '-poster') . '">' . esc_html__('Poster image', 'turgor-exam-engine') . '</label></th><td>';
         echo '<input type="url" class="large-text code" id="' . esc_attr($id . '-poster') . '" name="' . esc_attr($name . '[poster]') . '" value="' . esc_attr((string) $video['poster']) . '">';
@@ -246,9 +306,11 @@ final class LessonVideoBox
             $duration = isset($row['duration']) && $row['duration'] !== '' ? absint($row['duration']) : null;
 
             $videos[] = [
-                'position' => absint($row['position'] ?? 0),
-                'title'    => sanitize_text_field((string) ($row['title'] ?? '')),
-                'source'   => $source,
+                'position'      => absint($row['position'] ?? 0),
+                'title'         => sanitize_text_field((string) ($row['title'] ?? '')),
+                'source'        => $source,
+                // Checked against the source in LessonVideos::save().
+                'attachment_id' => absint($row['attachment_id'] ?? 0),
                 'poster'   => $poster !== '' ? $poster : null,
                 'duration' => $duration,
                 'chapters' => LessonVideos::parseChapters(sanitize_textarea_field((string) ($row['chapters'] ?? ''))),

@@ -109,7 +109,7 @@ final class CourseList
             ? __('Continue', 'turgor-exam-engine')
             : __('View course', 'turgor-exam-engine');
 
-        return '<li class="tg-catalog__card">'
+        return '<li class="tg-catalog__card"' . CardTerms::attribute($course) . '>'
             . '<a class="tg-catalog__link" href="' . esc_url($url) . '">'
             . ($thumb !== '' ? $thumb : '')
             . '<h3 class="tg-catalog__title">' . esc_html(get_the_title($course)) . '</h3>'

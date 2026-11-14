@@ -21,7 +21,62 @@
         try { window.localStorage.setItem(key, value); } catch (e) { /* private mode */ }
     }
 
+    /*
+     * A YouTube or Vimeo video (Render\LessonVideoPlayer::embed): the link
+     * becomes the provider's player only when pressed, and a chapter button
+     * (re)starts it at that chapter. Nothing loads from the provider before.
+     */
+    function setUpEmbed(figure, link) {
+        var frameBox = link.parentNode;
+        var buttons = Array.prototype.slice.call(figure.querySelectorAll('[data-tg-video-start]'));
+        var provider = link.getAttribute('data-tg-video-provider');
+        var base = link.getAttribute('data-tg-video-embed');
+
+        function play(start) {
+            var src = base + (base.indexOf('?') === -1 ? '?' : '&') + 'autoplay=1';
+            if (start > 0) {
+                src += provider === 'vimeo' ? '#t=' + start + 's' : '&start=' + start;
+            }
+
+            var frame = document.createElement('iframe');
+            frame.src = src;
+            frame.title = link.getAttribute('data-tg-video-label') || '';
+            frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+            frame.setAttribute('allowfullscreen', '');
+            frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+
+            frameBox.innerHTML = '';
+            frameBox.appendChild(frame);
+            frame.focus();
+        }
+
+        link.addEventListener('click', function (event) {
+            event.preventDefault();
+            play(0);
+        });
+
+        buttons.forEach(function (button) {
+            button.addEventListener('click', function () {
+                var start = parseInt(button.getAttribute('data-tg-video-start'), 10) || 0;
+                buttons.forEach(function (other) {
+                    if (other === button) {
+                        other.setAttribute('aria-current', 'true');
+                    } else {
+                        other.removeAttribute('aria-current');
+                    }
+                });
+                play(start);
+            });
+        });
+    }
+
     function setUp(figure) {
+        var embedLink = figure.querySelector('[data-tg-video-embed]');
+        if (embedLink) {
+            setUpEmbed(figure, embedLink);
+            return;
+        }
+
         var video = figure.querySelector('video');
         var speedSelect = figure.querySelector('[data-tg-video-speed]');
         var buttons = Array.prototype.slice.call(figure.querySelectorAll('[data-tg-video-start]'));

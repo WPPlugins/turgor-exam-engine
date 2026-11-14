@@ -59,7 +59,7 @@ final class AuthScreens
         $html .= '<p><button type="submit" class="button">' . esc_html__('Sign in', 'turgor-exam-engine') . '</button></p>';
         $html .= '</form>';
         $html .= self::capture('turgee_auth_social_buttons', 'login', 'tg-auth__social', $returnTo);
-        $html .= '<p class="tg-login__lost">' . self::viewLink('forgot', __('Forgot your password?', 'turgor-exam-engine'), $baseUrl, $returnTo) . '</p>';
+        $html .= '<p class="tg-login__lost">' . self::viewLink('forgot', __('Forgot your password, or never set one?', 'turgor-exam-engine'), $baseUrl, $returnTo) . '</p>';
 
         if (Signup::enabled()) {
             $html .= '<p class="tg-auth__switch">' . esc_html__('New here?', 'turgor-exam-engine') . ' '

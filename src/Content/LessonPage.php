@@ -81,6 +81,7 @@ final class LessonPage
     {
         add_filter('the_content', [self::class, 'filterContent'], 20);
         add_action('wp_enqueue_scripts', [self::class, 'registerAssets']);
+        add_action('template_redirect', [self::class, 'noPageCacheForSignedVideos']);
 
         // Both hooks. The logged-out one exists to REFUSE - without it a
         // signed-out POST falls through to admin-post.php's default, which is
@@ -129,6 +130,47 @@ final class LessonPage
          * @param bool $hide True to hide it, which is the default.
          */
         return (bool) apply_filters('turgee_hide_theme_step_navigation', true) ? '' : $link;
+    }
+
+    /**
+     * A lesson page whose videos have signed, expiring addresses must not
+     * be kept by a page cache.
+     *
+     * Video hosting (Turgor Exam Engine Pro, answering
+     * turgee_lesson_video_url) gives each reader a link that stops working
+     * after a while. A caching plugin that stores the page serves those
+     * links to later readers - after they expired, or to someone the link
+     * was never for. DONOTCACHEPAGE is the flag WP Super Cache, W3 Total
+     * Cache, LiteSpeed Cache and others honour; the headers cover a proxy
+     * or CDN in front of the site.
+     *
+     * Only when something signs the addresses and the page will show a
+     * video: a plain media library file is the same for everyone, and a
+     * page cache may keep it.
+     */
+    public static function noPageCacheForSignedVideos(): void
+    {
+        if (! is_singular(Types::steps()) || ! self::showsSignedVideos((int) get_queried_object_id(), get_current_user_id())) {
+            return;
+        }
+
+        if (! defined('DONOTCACHEPAGE')) {
+            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- the shared flag caching plugins read; it cannot carry our prefix.
+            define('DONOTCACHEPAGE', true);
+        }
+
+        if (! headers_sent()) {
+            nocache_headers();
+        }
+    }
+
+    /** Whether this reader's page for this step will carry signed video addresses. */
+    public static function showsSignedVideos(int $stepId, int $userId): bool
+    {
+        return has_filter('turgee_lesson_video_url')
+            && LessonVideoDisplay::onWebsite()
+            && LessonVideoReader::stepsWithVideo([$stepId]) !== []
+            && CourseAccess::userCanReadStep($userId, $stepId);
     }
 
     public static function filterContent(string $content): string
@@ -197,13 +239,20 @@ final class LessonPage
         $placed = LessonVideoTag::placed($stepId);
         $player = '';
 
-        foreach (LessonVideoReader::forStudent($stepId) as $video) {
+        // Settings > Videos inside lessons, "On the website" off: none.
+        $videos = LessonVideoDisplay::onWebsite() ? LessonVideoReader::forStudent($stepId) : [];
+
+        foreach ($videos as $video) {
             if (! isset($placed[$video['n']])) {
                 $player .= Kses::html(LessonVideoPlayer::html($stepId, $video));
             }
         }
 
-        return $player
+        // One wrapper the plugin owns, so step-chrome.css can hold the lesson
+        // to a readable width under full-width and page-builder templates,
+        // which otherwise run the text and the video edge to edge.
+        return '<div class="tg-lesson">'
+            . $player
             . self::protect($content, $userId)
             . Kses::html(
                 StepContents::html($stepId, $courseId, $userId)
@@ -211,7 +260,8 @@ final class LessonPage
                 . StepChrome::html($courseId, $stepId, $userId)
                 . $appended
                 . StepChrome::stickyBar($courseId, $stepId, $userId)
-            );
+            )
+            . '</div>';
     }
 
     /**

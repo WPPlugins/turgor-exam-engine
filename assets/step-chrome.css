@@ -413,17 +413,26 @@
    Resolution order:
      1. --tg-brand, set by a site owner on :root (or any ancestor)
      2. the theme's --wp--preset--color--primary
-     3. a neutral blue
+     3. Astra's or Kadence's primary colour, for themes that declare
+        their palette under their own names
+     4. a neutral blue
    To go back to the plain, colour-free look this stylesheet used to have,
-   set  --tg-accent: currentColor;  on :root. :where() keeps every rule here
+   set  --tg-brand: currentColor;  on :root. :where() keeps every rule here
    at zero specificity so a theme or Customizer rule always wins. */
 
-:where(.tg-course-page, .tg-catalog, .tg-step-chrome, .tg-step-sticky, .tg-quiz, .tg-profile, .tg-locked) {
-	--tg-accent: var(--tg-brand, var(--wp--preset--color--primary, #2563eb));
-	--tg-on-accent: var(--tg-brand-contrast, #fff);
+/* Values a site or add-on may set once on :root. Declared on :where(:root)
+   (zero specificity) rather than on the containers below, so that a
+   :root rule of any specificity overrides them instead of being shadowed. */
+
+:where(:root) {
 	--tg-ok: #1e8e3e;
 	--tg-danger: #b3261e;
 	--tg-radius: 10px;
+}
+
+:where(.tg-course-page, .tg-catalog, .tg-step-chrome, .tg-step-sticky, .tg-quiz, .tg-profile, .tg-locked) {
+	--tg-accent: var(--tg-brand, var(--wp--preset--color--primary, var(--ast-global-color-0, var(--global-palette1, #2563eb))));
+	--tg-on-accent: var(--tg-brand-contrast, #fff);
 	/* An add-on can set --tg-font; unset, the theme's own font is kept. */
 	font-family: var(--tg-font, inherit);
 	/* For TEXT: pulled toward the theme's own text colour, so it keeps its
@@ -563,4 +572,48 @@
 
 .tg-assignment textarea {
 	box-sizing: border-box;
+}
+
+/* ---------------------------------------------------------------
+   Themes that underline links
+   ---------------------------------------------------------------
+   Some themes underline every link inside post content with a rule like
+   `.single .entry-content a` (two classes and an element). That outranks
+   the plain resets above and puts an underline through buttons and tiles
+   that are links only in markup. Repeating the reset with `body` in front
+   wins over such rules without !important; hover underlines that are part
+   of this design are restated at the same weight. */
+
+body .tg-step-chrome .tg-step-chrome__nav a,
+body .tg-step-chrome .tg-step-chrome__nav a:is(:hover, :focus-visible),
+body .tg-step-sticky a.tg-step-sticky__link,
+body .tg-step-sticky a.tg-step-sticky__link:is(:hover, :focus-visible) {
+	text-decoration: none;
+}
+
+body .tg-step-chrome .tg-step-chrome__nav a:hover .tg-step-chrome__title {
+	text-decoration: underline;
+}
+
+/* ---------------------------------------------------------------
+   Readable lesson width
+   ---------------------------------------------------------------
+   Full-width and page-builder templates give the lesson the whole window:
+   on a wide screen the text runs past 150 characters a line and a video is
+   taller than the screen. The lesson is held to a readable width and
+   centred; in a theme whose column is already narrower nothing changes.
+
+   The side gutter only appears when the lesson reaches the window's edges:
+   100vw - 100% is the room the theme already leaves beside it, so the
+   gutter shrinks to nothing once the theme leaves twice the gutter (a
+   scrollbar included) on its own.
+
+   Override on :root:  --tg-content-width: none;  (no limit) or any length,
+   and  --tg-content-gutter  for the gutter used at the window's edges. */
+
+.tg-lesson {
+	box-sizing: border-box;
+	max-width: var(--tg-content-width, 56rem);
+	margin-inline: auto;
+	padding-inline: clamp(0px, calc(var(--tg-content-gutter, 1rem) * 2 - (100vw - 100%)), var(--tg-content-gutter, 1rem));
 }

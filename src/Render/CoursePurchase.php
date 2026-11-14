@@ -76,7 +76,47 @@ final class CoursePurchase
          * @param int    $courseId
          * @param int    $userId
          */
-        return (string) apply_filters('turgee_lms_course_purchase_cta', '', $courseId, $userId);
+        $cta = (string) apply_filters('turgee_lms_course_purchase_cta', '', $courseId, $userId);
+
+        // Only beside a real Buy button: with nothing to buy there is no box
+        // to explain, and a locked lesson already offers Sign in.
+        return $cta === '' ? '' : $cta . self::alreadyEnrolledHtml($courseId, $userId);
+    }
+
+    /**
+     * FOR SOMEONE WHO ALREADY BOUGHT IT
+     *
+     * A restricted course shows a visitor the way to buy it - and the same
+     * box is all a student who bought it, but is not signed in, sees too.
+     * Without this line they are pushed towards buying again. Signed out:
+     * a Sign in link that comes back to this course. Signed in without
+     * access: say which account this is, since buying with a different email
+     * is the usual reason a course "is not there".
+     */
+    private static function alreadyEnrolledHtml(int $courseId, int $userId): string
+    {
+        if ($userId <= 0) {
+            return sprintf(
+                '<p class="tg-course-purchase__signin">%s %s</p>',
+                esc_html__('Already enrolled or bought this course?', 'turgor-exam-engine'),
+                SignIn::link(__('Sign in to start learning', 'turgor-exam-engine'), (string) get_permalink($courseId), 'tg-course-purchase__signin-link')
+            );
+        }
+
+        $user = get_userdata($userId);
+
+        if (! $user instanceof \WP_User) {
+            return '';
+        }
+
+        return sprintf(
+            '<p class="tg-course-purchase__account">%s</p>',
+            esc_html(sprintf(
+                /* translators: %s: the signed-in account's email address */
+                __('Bought this course already? You are signed in as %s. If you bought it with another email address, sign out and sign in with that one.', 'turgor-exam-engine'),
+                (string) $user->user_email
+            ))
+        );
     }
 
     /**

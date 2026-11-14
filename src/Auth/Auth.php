@@ -21,6 +21,7 @@ final class Auth
         LoginButton::boot();
         AuthRest::boot();
         AuthAssets::boot();
+        StudentPages::boot();
     }
 
     /**

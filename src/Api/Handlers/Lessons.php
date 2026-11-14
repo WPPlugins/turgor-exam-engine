@@ -7,6 +7,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
+use Turgor\LMS\Content\LessonVideoDisplay;
 use Turgor\LMS\Read\LessonVideoReader;
 use Turgor\LMS\Read\ProgressReader;
 use Turgor\LMS\Read\StructureReader;
@@ -52,7 +53,8 @@ final class Lessons
         // Whether each lesson HAS a video - never the video itself. This
         // route is only login-gated (it renders the locked-course preview),
         // so a URL here would hand paid videos to anyone with an account.
-        $videos = LessonVideoReader::stepsWithVideo(array_column($lessons, 'id'));
+        // None when videos are switched off inside app lessons.
+        $videos = LessonVideoDisplay::inApp() ? LessonVideoReader::stepsWithVideo(array_column($lessons, 'id')) : [];
 
         $payload = [];
 

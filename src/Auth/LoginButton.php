@@ -44,6 +44,8 @@ final class LoginButton
             'redirect'     => '',
             'logout'       => 'yes',
             'logout_label' => '',
+            'account'      => 'no',
+            'account_label' => '',
         ], is_array($atts) ? $atts : [], self::TAG);
 
         $returnTo = (string) $atts['redirect'] !== '' ? esc_url_raw((string) $atts['redirect']) : self::currentAddress();
@@ -57,12 +59,14 @@ final class LoginButton
 
             $label = (string) $atts['logout_label'] !== '' ? (string) $atts['logout_label'] : __('Sign out', 'turgor-exam-engine');
 
-            return sprintf(
+            $signOut = sprintf(
                 '<a class="%s" href="%s">%s</a>',
                 esc_attr($classes . ' tg-login-button--out'),
                 esc_url(wp_logout_url($returnTo)),
                 esc_html($label)
             );
+
+            return self::accountLink($atts, $classes) . $signOut;
         }
 
         $view = strtolower(trim((string) $atts['view'])) === 'signup' && Signup::enabled() ? 'signup' : 'login';
@@ -90,13 +94,43 @@ final class LoginButton
     }
 
     /**
+     * account="yes": a "My courses" link to the student home page in
+     * front of Sign out, so one shortcode in a header gives a signed-in
+     * student the way back to their courses. Nothing when the site has no
+     * My courses page.
+     *
+     * @param array<string, mixed> $atts
+     */
+    private static function accountLink(array $atts, string $classes): string
+    {
+        if (! in_array(strtolower(trim((string) $atts['account'])), ['yes', 'true', '1'], true)) {
+            return '';
+        }
+
+        $dashboard = StudentPages::dashboardUrl();
+
+        if ($dashboard === null) {
+            return '';
+        }
+
+        $label = (string) $atts['account_label'] !== '' ? (string) $atts['account_label'] : __('My courses', 'turgor-exam-engine');
+
+        return sprintf(
+            '<a class="%s" href="%s">%s</a> ',
+            esc_attr($classes . ' tg-login-button--account'),
+            esc_url($dashboard),
+            esc_html($label)
+        );
+    }
+
+    /**
      * Where to come back to. get_permalink() is only right on a single post
      * or page; in a header, an archive or a search it names whatever post the
      * loop last touched, so there the address being viewed is used instead.
      * It is rebuilt from the home origin plus the request path, so a host or
      * scheme smuggled into REQUEST_URI cannot leave the site.
      */
-    private static function currentAddress(): string
+    public static function currentAddress(): string
     {
         if (is_singular()) {
             return (string) get_permalink();

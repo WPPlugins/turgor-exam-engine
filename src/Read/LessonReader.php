@@ -8,6 +8,7 @@ if (! defined('ABSPATH')) {
 }
 
 use Turgor\LMS\Access\CourseAccess;
+use Turgor\LMS\Content\LessonVideoDisplay;
 use Turgor\LMS\Content\Types;
 use Turgor\LMS\Render\LessonVideoTag;
 use Turgor\LMS\Render\StepContents;
@@ -87,7 +88,12 @@ final class LessonReader
         });
 
         $html   = LessonHtml::sortHeadings($html);
-        $videos = LessonVideoReader::forStudent($lessonId);
+        // Settings > Videos inside lessons, "In the app" off: the lesson
+        // reads as one with no video (the app may show them elsewhere).
+        $videos = LessonVideoDisplay::inApp() ? LessonVideoReader::forStudent($lessonId) : [];
+
+        // No blank box for a tag whose video is gone or cannot play.
+        $html = LessonVideoTag::withoutEmptySlots($html, array_column($videos, 'n'));
 
         // A lesson that only groups topics and quizzes has no body. The
         // website lists them under it; the app got "" and a blank screen.

@@ -43,3 +43,21 @@
 .tg-breadcrumbs__item [aria-current="page"] {
     font-weight: 600;
 }
+
+/* ---------------------------------------------------------------
+   Themes that underline links
+   ---------------------------------------------------------------
+   Some themes underline every link inside post content with a rule like
+   `.single .entry-content a` (two classes and an element). That outranks
+   the plain resets above and puts an underline through buttons and tiles
+   that are links only in markup. Repeating the reset with `body` in front
+   wins over such rules without !important; hover underlines that are part
+   of this design are restated at the same weight. */
+
+body .tg-breadcrumbs .tg-breadcrumbs__item a {
+    text-decoration: none;
+}
+
+body .tg-breadcrumbs .tg-breadcrumbs__item a:is(:hover, :focus-visible) {
+    text-decoration: underline;
+}

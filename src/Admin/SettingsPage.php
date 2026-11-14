@@ -11,9 +11,12 @@ use Turgor\LMS\Access\FreeCourseAccess;
 use Turgor\LMS\Assets;
 use Turgor\LMS\Access\SharedContent;
 use Turgor\LMS\Api\Handlers\CataloguePreview;
+use Turgor\LMS\Auth\Landing;
 use Turgor\LMS\Auth\Signup;
+use Turgor\LMS\Auth\StudentPages;
 use Turgor\LMS\Content\Brand;
 use Turgor\LMS\Content\LessonComments;
+use Turgor\LMS\Content\LessonVideoDisplay;
 use Turgor\LMS\Content\SignIn;
 use Turgor\LMS\Render\Kses;
 use Turgor\LMS\Schema\DataRemoval;
@@ -140,8 +143,10 @@ final class SettingsPage
         self::renderCourseCompletion();
         self::renderFreeCourses();
         self::renderLessonComments();
+        self::renderLessonVideos();
         self::renderSignup();
         self::renderInstructorsShare();
+        self::renderStudentPages();
         self::renderSignInLink();
         self::renderLoginButton();
         self::renderNotifications();
@@ -174,13 +179,14 @@ final class SettingsPage
         $action = sanitize_key(wp_unslash($_POST['turgee_action']));
 
         $known = [
-            'brand-color', 'content-protection', 'quiz-gate', 'free-auto-enroll', 'allow-signup', 'instructors-share', 'sign-in-link', 'play-settings', 'play-link',
+            'brand-color', 'brand-font', 'content-protection', 'quiz-gate', 'free-auto-enroll', 'allow-signup', 'instructors-share', 'sign-in-link', 'student-pages', 'play-settings', 'play-link',
             'notify-quiz-passed', 'notify-quiz-failed',
             'notify-template-quiz-passed', 'notify-template-quiz-failed',
             'notify-enrollment', 'notify-template-enrollment',
             'notify-course-completed', 'notify-template-course-completed',
             'notify-assignment-graded', 'notify-template-assignment-graded',
             'lesson-comments',
+            'lesson-videos-website', 'lesson-videos-app',
             'app-preview',
             'delete-data',
         ];
@@ -206,14 +212,23 @@ final class SettingsPage
                     $enabled
                 )),
                 'brand-color'         => self::saveBrand($text('turgee_brand_color'), isset($_POST['turgee_brand_reset'])),
+                'brand-font'          => self::saveBrandFont($text('turgee_brand_font'), isset($_POST['turgee_brand_font_reset'])),
                 'quiz-gate'           => self::toggleQuizGate($enabled),
                 'free-auto-enroll'    => self::toggleFreeAutoEnroll($enabled),
                 'allow-signup'        => self::toggleSignup($enabled),
                 'instructors-share'   => self::toggleInstructorsShare($enabled),
                 'delete-data'         => self::toggleDeleteData($enabled),
                 'lesson-comments'     => self::toggleLessonComments($enabled),
+                'lesson-videos-website' => self::toggleLessonVideosOnWebsite($enabled),
+                'lesson-videos-app'   => self::toggleLessonVideosInApp($enabled),
                 'app-preview'         => self::toggleAppPreview($enabled),
                 'sign-in-link'        => self::saveSignInLink($text('turgee_sign_in_url'), $text('turgee_sign_in_class')),
+                'student-pages'       => self::saveStudentPages(
+                    isset($_POST['turgee_dashboard_page']) ? absint($_POST['turgee_dashboard_page']) : 0,
+                    sanitize_key($text('turgee_after_login')),
+                    sanitize_key($text('turgee_after_logout')),
+                    $text('turgee_account_menu_location')
+                ),
                 // Play Billing moved to Turgor Exam Engine Pro - see the matching
                 // 'turgee_lms_play_billing_settings_ui' hook in renderPlayBilling().
                 // Pro's own bootstrap filters these to the real result;
@@ -263,6 +278,21 @@ final class SettingsPage
         return __('Brand colour saved. Every student page now uses it.', 'turgor-exam-engine');
     }
 
+    private static function saveBrandFont(string $font, bool $reset): string
+    {
+        if ($reset || trim($font) === '') {
+            Brand::saveFont('');
+
+            return __('Font cleared. Student pages follow your theme again.', 'turgor-exam-engine');
+        }
+
+        if (! Brand::saveFont($font)) {
+            return __('That font list was not saved: use family names separated by commas, without quotes, for example "Inter, Arial, sans-serif". Student pages follow your theme.', 'turgor-exam-engine');
+        }
+
+        return __('Font saved. Every student page now uses it.', 'turgor-exam-engine');
+    }
+
     /**
      * The colour behind every button, progress bar and highlight a student
      * sees. Blank follows the theme.
@@ -276,7 +306,7 @@ final class SettingsPage
             : '';
 
         echo '<section class="tg-tile tg-settings__card">';
-        echo '<h2>' . esc_html__('Brand colour', 'turgor-exam-engine') . '</h2>';
+        echo '<h2>' . esc_html__('Brand colour and font', 'turgor-exam-engine') . '</h2>';
         echo '<p class="description">' . esc_html__(
             'The colour of buttons, progress bars, selected answers and highlights on every student-facing page: courses, lessons, quizzes, the profile and the catalog. Leave it unset to follow your theme. The text on top of the colour switches between white and dark automatically so it stays readable.',
             'turgor-exam-engine'
@@ -294,6 +324,26 @@ final class SettingsPage
         echo '<button type="submit" name="turgee_brand_reset" value="1" class="button">' . esc_html__('Use theme colour', 'turgor-exam-engine') . '</button></p>';
         echo '</form>';
 
+        // The font, in its own form so saving one never clears the other.
+        $font = Brand::normaliseFont((string) get_option(Brand::FONT_OPTION, '')) ?? '';
+
+        echo '<form method="post">';
+        wp_nonce_field(SetupPage::NONCE_ACTION);
+        echo '<input type="hidden" name="turgee_action" value="brand-font">';
+        printf(
+            '<p><label>%1$s<br><input type="text" class="regular-text" name="turgee_brand_font" value="%2$s" placeholder="%3$s"></label></p>',
+            esc_html__('Font (optional)', 'turgor-exam-engine'),
+            esc_attr($font),
+            esc_attr__('Blank follows your theme', 'turgor-exam-engine')
+        );
+        echo '<p class="description">' . esc_html__(
+            'Font family names separated by commas, for example "Inter, Arial, sans-serif". The font must already be loaded by your theme or a font plugin; this only tells the course, lesson, quiz and profile screens to use it.',
+            'turgor-exam-engine'
+        ) . '</p>';
+        echo '<p><button type="submit" class="button button-primary">' . esc_html__('Save font', 'turgor-exam-engine') . '</button> ';
+        echo '<button type="submit" name="turgee_brand_font_reset" value="1" class="button">' . esc_html__('Use theme font', 'turgor-exam-engine') . '</button></p>';
+        echo '</form>';
+
         // What students will see, drawn with the saved colour.
         if ($current !== '') {
             printf(
@@ -308,6 +358,90 @@ final class SettingsPage
         }
 
         echo '</section>';
+    }
+
+    private static function saveStudentPages(int $page, string $afterLogin, string $afterLogout, string $menu): string
+    {
+        StudentPages::save($page, $afterLogin, $afterLogout, $menu);
+
+        return __('Student pages saved.', 'turgor-exam-engine');
+    }
+
+    /**
+     * See Auth\StudentPages: the student's My courses page, where signing in
+     * and out lands, and the optional My courses / Sign in menu link.
+     */
+    private static function renderStudentPages(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Student pages', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'The My courses page is the home page for each student: their courses with a Continue link, then their quiz results. Students who sign in from the Sign in page itself, or from the WordPress login, land there instead of a dead end, and every My courses link points to it. Staff who can edit posts are not redirected.',
+            'turgor-exam-engine'
+        ) . '</p>';
+        echo '<form method="post">';
+        wp_nonce_field(SetupPage::NONCE_ACTION);
+        echo '<input type="hidden" name="turgee_action" value="student-pages">';
+
+        $pageOptions = ['0' => __('Automatic (the My account page from Setup)', 'turgor-exam-engine')];
+
+        foreach (get_pages(['post_status' => 'publish', 'sort_column' => 'post_title']) as $page) {
+            $pageOptions[(string) $page->ID] = $page->post_title !== '' ? $page->post_title : '#' . $page->ID;
+        }
+
+        self::select('turgee_dashboard_page', __('My courses page', 'turgor-exam-engine'), $pageOptions, (string) (int) get_option(StudentPages::DASHBOARD_OPTION, 0));
+
+        $home = StudentPages::dashboardUrl();
+
+        if ($home !== null && $home !== StudentPages::ownPageUrl()) {
+            echo '<p class="description">' . esc_html(sprintf(
+                /* translators: %s: page address */
+                __('Another plugin (such as the Pro Student Dashboard) has set the student home page to %s. Sign-in and the My courses links go there; the page above is used if that plugin is turned off.', 'turgor-exam-engine'),
+                $home
+            )) . '</p>';
+        }
+
+        if ($home === null) {
+            echo '<p class="description">' . esc_html__('No My courses page yet: choose a page carrying the Profile block or [turgee_profile], or create the standard pages on the Setup screen. Until then sign-in works as before.', 'turgor-exam-engine') . '</p>';
+        }
+
+        self::select('turgee_after_login', __('After signing in, students go to', 'turgor-exam-engine'), [
+            Landing::AFTER_LOGIN_RETURN    => __('The page they came from (My courses if none)', 'turgor-exam-engine'),
+            Landing::AFTER_LOGIN_DASHBOARD => __('Always the My courses page', 'turgor-exam-engine'),
+        ], StudentPages::afterLoginMode());
+
+        self::select('turgee_after_logout', __('After signing out, go to', 'turgor-exam-engine'), [
+            Landing::AFTER_LOGOUT_CURRENT => __('The page they were on (a lesson or quiz goes to its course page)', 'turgor-exam-engine'),
+            Landing::AFTER_LOGOUT_HOME    => __('The home page', 'turgor-exam-engine'),
+            Landing::AFTER_LOGOUT_SIGN_IN => __('The Sign in page', 'turgor-exam-engine'),
+        ], StudentPages::afterLogoutMode());
+
+        $menus = ['' => __('Do not add a link', 'turgor-exam-engine')] + array_map('strval', (array) get_registered_nav_menus());
+
+        self::select('turgee_account_menu_location', __('Add "Sign in" / "My courses" to this menu', 'turgor-exam-engine'), $menus, StudentPages::menuLocation());
+
+        echo '<p><button type="submit" class="button">' . esc_html__('Save student pages', 'turgor-exam-engine') . '</button></p>';
+        echo '</form>';
+        echo '</section>';
+    }
+
+    /**
+     * @param array<string, string> $options value => label
+     */
+    private static function select(string $name, string $label, array $options, string $selected): void
+    {
+        echo '<p><label>' . esc_html($label) . '<br><select name="' . esc_attr($name) . '">';
+
+        foreach ($options as $value => $text) {
+            printf(
+                '<option value="%s"%s>%s</option>',
+                esc_attr((string) $value),
+                selected((string) $value, $selected, false),
+                esc_html($text)
+            );
+        }
+
+        echo '</select></label></p>';
     }
 
     private static function saveSignInLink(string $url, string $class): string
@@ -333,7 +467,7 @@ final class SettingsPage
 
         $items = [
             /* translators: 1: shortcode, 2: shortcode */
-            sprintf(__('Shortcode: put %1$s in a page, widget or Shortcode block. For a Create account button use %2$s. Signed-in visitors see a Sign out link instead (add logout="no" to hide it). Other options: label, class, redirect.', 'turgor-exam-engine'), '<code>[turgee_login_button]</code>', '<code>[turgee_login_button view="signup"]</code>'),
+            sprintf(__('Shortcode: put %1$s in a page, widget or Shortcode block. For a Create account button use %2$s. Signed-in visitors see a Sign out link instead (add logout="no" to hide it). Add account="yes" to show a My courses link next to Sign out. Other options: label, class, redirect.', 'turgor-exam-engine'), '<code>[turgee_login_button]</code>', '<code>[turgee_login_button view="signup"]</code>'),
             /* translators: 1: address, 2: address */
             sprintf(__('Menu (Appearance → Menus, or the Navigation block): add a Custom link with the address %1$s (or %2$s for Create account) and the text "Sign in". It does nothing without the popup.', 'turgor-exam-engine'), '<code>#turgor-login</code>', '<code>#turgor-signup</code>'),
             /* translators: %s: CSS class */
@@ -427,6 +561,39 @@ final class SettingsPage
             'turgor-exam-engine'
         ) . '</p>';
         self::toggleForm('lesson-comments', LessonComments::enabled());
+        echo '</section>';
+    }
+
+    private static function toggleLessonVideosOnWebsite(bool $enabled): string
+    {
+        LessonVideoDisplay::setOnWebsite($enabled);
+
+        return $enabled
+            ? __('Lesson videos are showing inside lessons on the website again.', 'turgor-exam-engine')
+            : __('Lesson videos are hidden inside lessons on the website. They are kept, and come back when you switch this on.', 'turgor-exam-engine');
+    }
+
+    private static function toggleLessonVideosInApp(bool $enabled): string
+    {
+        LessonVideoDisplay::setInApp($enabled);
+
+        return $enabled
+            ? __('Lesson videos are showing inside lessons in the app again.', 'turgor-exam-engine')
+            : __('Lesson videos are hidden inside lessons in the app. They are kept, and come back when you switch this on.', 'turgor-exam-engine');
+    }
+
+    private static function renderLessonVideos(): void
+    {
+        echo '<section class="tg-tile tg-settings__card">';
+        echo '<h2>' . esc_html__('Videos inside lessons', 'turgor-exam-engine') . '</h2>';
+        echo '<p class="description">' . esc_html__(
+            'Where the videos in each lesson\'s "Lesson videos" box play inside the lesson, above the text and at [turgee_video] tags. Switch one off to hide them there - for example, keep them on the website but off in an app that has its own video screen. Nothing is deleted: the videos stay in the lesson editor and come back when you switch it on. Both on by default.',
+            'turgor-exam-engine'
+        ) . '</p>';
+        echo '<h3>' . esc_html__('On the website', 'turgor-exam-engine') . '</h3>';
+        self::toggleForm('lesson-videos-website', LessonVideoDisplay::onWebsite());
+        echo '<h3>' . esc_html__('In the app', 'turgor-exam-engine') . '</h3>';
+        self::toggleForm('lesson-videos-app', LessonVideoDisplay::inApp());
         echo '</section>';
     }
 

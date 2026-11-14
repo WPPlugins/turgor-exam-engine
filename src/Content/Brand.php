@@ -38,8 +38,9 @@ use Turgor\LMS\Access\CourseAccess;
  * when no brand colour is set, so an add-on that only changes the font or the
  * corner radius needs nothing from the site's own setting.
  *
- * Free ships the one colour; anything richer is an add-on's to build on those
- * two hooks. THE VARIABLES THE FRONT END READS (all optional; each has a
+ * Free ships the colour and an optional font (`turgee_lms_brand_font` filters
+ * the latter the same way); anything richer is an add-on's to build on those
+ * hooks. THE VARIABLES THE FRONT END READS (all optional; each has a
  * default in the stylesheets):
  *
  *   --tg-brand / --tg-brand-contrast   the accent and the text on it
@@ -48,10 +49,15 @@ use Turgor\LMS\Access\CourseAccess;
  *   --tg-ok, --tg-danger               success and error colours
  *   --tg-radius                        corner radius of cards and controls
  *   --tg-font                          font family for the plugin's own screens
+ *   --tg-content-width                 lesson column width (56rem; none to lift it)
+ *   --tg-content-gutter                side gutter when the lesson meets the window edge
  */
 final class Brand
 {
     public const OPTION = 'turgee_brand_color';
+
+    /** Option holding the font family list, '' to follow the theme. */
+    public const FONT_OPTION = 'turgee_brand_font';
 
     /** Near-black used for text on a light brand colour. */
     private const DARK = '#111111';
@@ -147,6 +153,79 @@ final class Brand
     }
 
     /**
+     * The font family list in force, or null for "follow the theme".
+     *
+     * @param array{course_id: int}|null $context Defaults to the current page's.
+     */
+    public static function font(?array $context = null): ?string
+    {
+        $stored = (string) get_option(self::FONT_OPTION, '');
+
+        /**
+         * Filters the font family list for the plugin's student screens.
+         *
+         * @param string               $font    e.g. "Inter, sans-serif", or '' to follow the theme.
+         * @param array{course_id:int} $context The page being served.
+         */
+        $font = (string) apply_filters('turgee_lms_brand_font', $stored, $context ?? self::context());
+
+        return self::normaliseFont($font);
+    }
+
+    /**
+     * Stores a font family list. An empty or invalid value clears it, which
+     * puts the plugin's screens back on the theme's font.
+     *
+     * @return bool Whether a font is now set.
+     */
+    public static function saveFont(string $font): bool
+    {
+        $clean = self::normaliseFont($font);
+
+        if ($clean === null) {
+            delete_option(self::FONT_OPTION);
+
+            return false;
+        }
+
+        update_option(self::FONT_OPTION, $clean, false);
+
+        return true;
+    }
+
+    /**
+     * A comma-separated list of unquoted family names ("Inter, Arial,
+     * sans-serif"), tidied, or null.
+     *
+     * Quotes, semicolons and braces are refused outright rather than escaped:
+     * the value is printed inside a CSS rule, and unquoted names of letters,
+     * digits, spaces and hyphens cover every family a site can load. The font
+     * itself is not loaded here - the theme or a font plugin does that.
+     */
+    public static function normaliseFont(string $font): ?string
+    {
+        $font = trim($font);
+
+        if ($font === '' || strlen($font) > 200) {
+            return null;
+        }
+
+        $families = [];
+
+        foreach (explode(',', $font) as $family) {
+            $family = trim((string) preg_replace('/\s+/', ' ', $family));
+
+            if (preg_match('/^[A-Za-z][A-Za-z0-9 -]*$/', $family) !== 1) {
+                return null;
+            }
+
+            $families[] = $family;
+        }
+
+        return implode(', ', $families);
+    }
+
+    /**
      * White or near-black, whichever reads better on this colour (WCAG
      * contrast ratio).
      */
@@ -177,6 +256,12 @@ final class Brand
                 '--tg-brand'          => $color,
                 '--tg-brand-contrast' => self::contrastOn($color),
             ];
+        }
+
+        $font = self::font($context);
+
+        if ($font !== null) {
+            $vars['--tg-font'] = $font;
         }
 
         /**

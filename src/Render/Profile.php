@@ -7,7 +7,9 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
+use Turgor\LMS\Auth\StudentPages;
 use Turgor\LMS\Content\SignIn;
+use Turgor\LMS\Content\Types;
 use Turgor\LMS\Assets;
 use Turgor\LMS\Read\AttemptHistoryReader;
 use Turgor\LMS\Read\DashboardReader;
@@ -74,7 +76,7 @@ final class Profile
             // numbers. They used to sit below the activity grid and the score
             // chart, so the thing most people open this page to find - where
             // to carry on - was the last thing on it.
-            . self::courses($summary['my_courses'] ?? [])
+            . self::courses($summary['my_courses'] ?? [], $userId)
             . self::performance($summary['series'] ?? [])
             . self::history($userId)
             . self::heatmap($summary['activity_map'] ?? [])
@@ -507,12 +509,10 @@ final class Profile
     /**
      * @param array<int, array<string, mixed>> $courses
      */
-    private static function courses(array $courses): string
+    private static function courses(array $courses, int $userId = 0): string
     {
         if ($courses === []) {
-            return '<p class="tg-profile__empty">'
-                . esc_html__('You are not enrolled on any courses yet.', 'turgor-exam-engine')
-                . '</p>';
+            return self::noCourses($userId);
         }
 
         $html = '<div class="tg-profile__my-courses"><h3>' . esc_html__('My courses', 'turgor-exam-engine') . '</h3>'
@@ -552,10 +552,71 @@ final class Profile
                 ))
             );
 
+            $html .= self::continueLink($course, $percent);
+
             $html .= '</li>';
         }
 
         return $html . '</ul></div>';
+    }
+
+    /**
+     * Straight to the next lesson, not just the course page - "where do I
+     * carry on" is what most students open this page for.
+     * DashboardReader::myCourses() already works out that lesson.
+     *
+     * @param array<string, mixed> $course
+     */
+    private static function continueLink(array $course, int $percent): string
+    {
+        $lessonId = (int) ($course['last_lesson_id'] ?? 0);
+
+        if ($percent >= 100 || $lessonId <= 0 || get_post_status($lessonId) !== 'publish') {
+            return '';
+        }
+
+        $label = $percent > 0
+            /* translators: %s: lesson title */
+            ? __('Continue: %s', 'turgor-exam-engine')
+            /* translators: %s: lesson title */
+            : __('Start: %s', 'turgor-exam-engine');
+
+        return sprintf(
+            '<a class="tg-profile__course-continue" href="%s">%s</a>',
+            esc_url((string) get_permalink($lessonId)),
+            esc_html(sprintf($label, (string) ($course['last_lesson'] ?? get_the_title($lessonId))))
+        );
+    }
+
+    /**
+     * No courses is not the end of the page: where to find one, and - for a
+     * student who has bought one and cannot see it - which account they are
+     * signed in with, because buying with another email is the usual cause.
+     */
+    private static function noCourses(int $userId): string
+    {
+        $html = '<div class="tg-profile__empty tg-profile__no-courses"><p>'
+            . esc_html__('You are not enrolled on any courses yet.', 'turgor-exam-engine')
+            . '</p>';
+
+        $catalog = StudentPages::coursesUrl() ?? (string) get_post_type_archive_link(Types::course());
+
+        if ($catalog !== '') {
+            $html .= '<p><a class="tg-profile__browse" href="' . esc_url($catalog) . '">'
+                . esc_html__('Browse courses', 'turgor-exam-engine') . '</a></p>';
+        }
+
+        $user = $userId > 0 ? get_userdata($userId) : false;
+
+        if ($user instanceof \WP_User) {
+            $html .= '<p class="tg-profile__account-hint">' . esc_html(sprintf(
+                /* translators: %s: the signed-in account's email address */
+                __('Bought a course but do not see it here? You are signed in as %s - if you bought it with another email address, sign out and sign in with that one.', 'turgor-exam-engine'),
+                (string) $user->user_email
+            )) . '</p>';
+        }
+
+        return $html . '</div>';
     }
 
     /**

@@ -11,6 +11,8 @@ use WP_User;
 use Turgor\LMS\Auth\AuthFlow;
 use Turgor\LMS\Auth\AuthPage;
 use Turgor\LMS\Auth\AuthScreens;
+use Turgor\LMS\Auth\Landing;
+use Turgor\LMS\Auth\StudentPages;
 use Turgor\LMS\Auth\ResetPassword;
 
 /**
@@ -63,18 +65,7 @@ final class FrontEndLogin
     public static function html(): string
     {
         if (is_user_logged_in()) {
-            $user = wp_get_current_user();
-
-            return sprintf(
-                '<div class="tg-login tg-login--in"><p>%s</p><p><a href="%s">%s</a></p></div>',
-                esc_html(sprintf(
-                    /* translators: %s: display name */
-                    __('Signed in as %s', 'turgor-exam-engine'),
-                    (string) $user->display_name
-                )),
-                esc_url(wp_logout_url((string) get_permalink())),
-                esc_html__('Sign out', 'turgor-exam-engine')
-            );
+            return self::signedIn();
         }
 
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read-only screen selector, changes nothing
@@ -99,6 +90,57 @@ final class FrontEndLogin
         }
 
         return AuthScreens::render($view, self::returnUrl(), $last, (string) get_permalink());
+    }
+
+    /**
+     * The Sign in page seen by someone already signed in. It used to say
+     * only "Signed in as ..." and offer Sign out - a dead end for a student
+     * who came here looking for their courses. Now it offers the way on:
+     * back to the page that sent them (if any) and their dashboard.
+     */
+    private static function signedIn(): string
+    {
+        $user  = wp_get_current_user();
+        $here  = (string) get_permalink();
+        $links = [];
+
+        $back = self::returnUrl();
+
+        if ($back !== '' && ! Landing::samePage($back, $here) && wp_validate_redirect($back, '') !== '') {
+            $links[] = sprintf(
+                '<a class="tg-login__continue" href="%s">%s</a>',
+                esc_url($back),
+                esc_html__('Continue where you were', 'turgor-exam-engine')
+            );
+        }
+
+        $dashboard = StudentPages::dashboardUrl();
+
+        if ($dashboard !== null && ! Landing::samePage($dashboard, $here)) {
+            $links[] = sprintf(
+                '<a class="tg-login__dashboard" href="%s">%s</a>',
+                esc_url($dashboard),
+                esc_html__('Go to my courses', 'turgor-exam-engine')
+            );
+        }
+
+        $links[] = sprintf(
+            '<a class="tg-login__signout" href="%s">%s</a>',
+            esc_url(wp_logout_url($here)),
+            esc_html__('Sign out', 'turgor-exam-engine')
+        );
+
+        $html = '<div class="tg-login tg-login--in"><p>' . esc_html(sprintf(
+            /* translators: %s: display name */
+            __('Signed in as %s', 'turgor-exam-engine'),
+            (string) $user->display_name
+        )) . '</p>';
+
+        foreach ($links as $link) {
+            $html .= '<p>' . $link . '</p>';
+        }
+
+        return $html . '</div>';
     }
 
     private static function returnUrl(): string

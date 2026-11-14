@@ -14,7 +14,8 @@ use WP_User;
  *
  * The requested address came from a form field or query string, so it is
  * never trusted: wp_validate_redirect() drops anything that is not this
- * site, and the result is the home page. Pro's role-based redirects hook
+ * site. With no usable address the student goes to the dashboard page
+ * (StudentPages) if the site has one, otherwise the home page. Pro's role-based redirects hook
  * turgee_auth_redirect AFTER this validation, so they can only choose among
  * addresses the site itself supplies.
  */
@@ -23,7 +24,10 @@ final class Redirect
     public static function target(string $requested, ?WP_User $user, string $context): string
     {
         $safe = $requested !== '' ? wp_validate_redirect($requested, '') : '';
-        $url  = $safe !== '' ? $safe : home_url('/');
+        // Blank, the Sign in page itself, or (for a student) wp-admin means
+        // "no real preference": StudentPages sends those to the dashboard
+        // page when the site has one, and to the home page otherwise.
+        $url  = StudentPages::afterLogin($safe, $user);
 
         $filtered = apply_filters('turgee_auth_redirect', $url, $user, $context);
 

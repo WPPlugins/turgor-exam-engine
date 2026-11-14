@@ -305,8 +305,14 @@ final class Installer
      * 1.34.0 also adds turgee_quizzes.review_policy, nullable: when a student
      * may see the marked paper with the answers (Write\ReviewPolicy). NULL
      * follows the site default.
+     *
+     * 1.35.0 adds turgee_lesson_videos.attachment_id, nullable: the media
+     * library file a video was chosen from. `source` still holds its full
+     * URL (other plugins read that column), but the lesson asks the media
+     * library for the file's current address, so a change of domain or a
+     * move to https does not break the video - see LessonVideoReader::stored().
      */
-    public const SCHEMA_VERSION = '1.34.0';
+    public const SCHEMA_VERSION = '1.35.0';
     public const VERSION_OPTION = 'turgee_lms_schema_version';
 
     public static function install(): void
@@ -1112,6 +1118,7 @@ final class Installer
                 position         smallint(5) unsigned NOT NULL,
                 title            varchar(200) NULL,
                 source           varchar(2048) NOT NULL,
+                attachment_id    bigint(20) unsigned NULL,
                 poster           varchar(2048) NULL,
                 duration_seconds int(10) unsigned NULL,
                 chapters         longtext NULL,

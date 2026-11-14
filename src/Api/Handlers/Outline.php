@@ -7,6 +7,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
+use Turgor\LMS\Content\LessonVideoDisplay;
 use Turgor\LMS\Read\LessonVideoReader;
 use Turgor\LMS\Read\ProgressReader;
 use Turgor\LMS\Read\QuizReader;
@@ -68,7 +69,8 @@ final class Outline
 
             // Whether a lesson HAS a video - never the video: like /lessons,
             // this route only needs a login. One query for the whole course.
-            'videos'     => LessonVideoReader::stepsWithVideo($lessonIds),
+            // None when videos are switched off inside app lessons.
+            'videos'     => LessonVideoDisplay::inApp() ? LessonVideoReader::stepsWithVideo($lessonIds) : [],
         ];
 
         return new WP_REST_Response([

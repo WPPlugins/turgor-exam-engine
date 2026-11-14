@@ -214,7 +214,8 @@ final class Preflight
     }
 
     /**
-     * Questions whose type this engine cannot mark.
+     * Questions whose type this engine cannot mark: since every WpProQuiz type
+     * is marked, only a type column holding something that is not a type.
      *
      * READ FROM LEARNDASH, not from turgee_questions. Before an import ours is
      * empty, so the version of this check that reads our own tables reports a
@@ -262,8 +263,8 @@ final class Preflight
             'detail' => sprintf(
                 /* translators: %d: number of quizzes */
                 _n(
-                    'These are sorting, matrix, free-text, assessment and essay questions. They are copied across and kept, but the %d quiz that uses them will not open for students until you replace or remove them. Questions that are marked automatically: single choice, multiple choice, fill in the blank and typed answer.',
-                    'These are sorting, matrix, free-text, assessment and essay questions. They are copied across and kept, but the %d quizzes that use them will not open for students until you replace or remove them. Questions that are marked automatically: single choice, multiple choice, fill in the blank and typed answer.',
+                    'Their question type in LearnDash is not a question type at all - usually an answer option saved in the wrong place. They are copied across and kept, but the %d quiz that uses them will not open for students until you fix or remove them. Every real question type is marked, essays by a teacher.',
+                    'Their question type in LearnDash is not a question type at all - usually an answer option saved in the wrong place. They are copied across and kept, but the %d quizzes that use them will not open for students until you fix or remove them. Every real question type is marked, essays by a teacher.',
                     $row === null ? 0 : (int) $row->quizzes,
                     'turgor-exam-engine'
                 ),

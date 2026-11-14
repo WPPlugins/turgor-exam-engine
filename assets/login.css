@@ -82,13 +82,23 @@
    Form polish
    ---------------------------------------------------------------
    Same accent as the rest of the front end (--tg-brand, then the theme's
-   primary colour, then a neutral blue). Zero-specificity tokens, so a theme
-   or the Customizer can override any of it. */
+   primary colour, then Astra's or Kadence's, then a neutral blue).
+   Zero-specificity tokens, so a theme or the Customizer can override any
+   of it. */
+
+/* Values a site or add-on may set once on :root. Declared on :where(:root)
+   (zero specificity) rather than on the containers below, so that a
+   :root rule of any specificity overrides them instead of being shadowed. */
+
+:where(:root) {
+    --tg-ok: #1e8e3e;
+    --tg-danger: #b3261e;
+    --tg-radius: 10px;
+}
 
 :where(.tg-login, .tg-auth-form, .tg-auth-dialog) {
-    --tg-accent: var(--tg-brand, var(--wp--preset--color--primary, #2563eb));
+    --tg-accent: var(--tg-brand, var(--wp--preset--color--primary, var(--ast-global-color-0, var(--global-palette1, #2563eb))));
     --tg-on-accent: var(--tg-brand-contrast, #fff);
-    --tg-danger: #b3261e;
     font-family: var(--tg-font, inherit);
 }
 

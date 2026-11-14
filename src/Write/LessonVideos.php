@@ -34,7 +34,7 @@ final class LessonVideos
      * video 2 leaves video 3's tag pointing at video 3. A video with an
      * empty source is dropped.
      *
-     * @param array<int, array{position?:?int, title?:?string, source:string, poster?:?string, duration?:?int, chapters?:array<int, array{title:string, start:int}>}> $videos
+     * @param array<int, array{position?:?int, title?:?string, source:string, attachment_id?:?int, poster?:?string, duration?:?int, chapters?:array<int, array{title:string, start:int}>}> $videos
      */
     public static function save(int $stepId, array $videos): void
     {
@@ -70,16 +70,25 @@ final class LessonVideos
                 $position = $next++;
             }
 
-            $title    = trim(wp_strip_all_tags((string) ($video['title'] ?? '')));
-            $poster   = trim((string) ($video['poster'] ?? ''));
-            $duration = isset($video['duration']) ? (int) $video['duration'] : 0;
-            $chapters = self::normalise($video['chapters'] ?? []);
+            $title        = trim(wp_strip_all_tags((string) ($video['title'] ?? '')));
+            $poster       = trim((string) ($video['poster'] ?? ''));
+            $duration     = isset($video['duration']) ? (int) $video['duration'] : 0;
+            $chapters     = self::normalise($video['chapters'] ?? []);
+            $attachmentId = self::attachmentFor((int) ($video['attachment_id'] ?? 0), $source);
+
+            // Chosen from the media library with no length typed: the
+            // length WordPress read from the file when it was uploaded.
+            if ($duration <= 0 && $attachmentId !== null) {
+                $meta     = wp_get_attachment_metadata($attachmentId);
+                $duration = is_array($meta) && isset($meta['length']) ? (int) $meta['length'] : 0;
+            }
 
             $rows[$position] = [
                 'step_id'          => $stepId,
                 'position'         => $position,
                 'title'            => $title === '' ? null : mb_substr($title, 0, 200),
                 'source'           => $source,
+                'attachment_id'    => $attachmentId,
                 'poster'           => $poster === '' ? null : $poster,
                 'duration_seconds' => $duration > 0 ? $duration : null,
                 'chapters'         => $chapters === [] ? null : (string) wp_json_encode($chapters),
@@ -90,8 +99,27 @@ final class LessonVideos
         self::clear($stepId);
 
         foreach ($rows as $row) {
-            $wpdb->insert(Tables::lessonVideos(), $row, ['%d', '%d', '%s', '%s', '%s', '%d', '%s', '%s']);
+            $wpdb->insert(Tables::lessonVideos(), $row, ['%d', '%d', '%s', '%s', '%d', '%s', '%d', '%s', '%s']);
         }
+    }
+
+    /**
+     * The media library file this source is, or null. Kept only for a
+     * video attachment whose address IS the source: an editor who chose a
+     * file and then pasted another address over it gets the address they
+     * pasted, not the file they first chose.
+     */
+    private static function attachmentFor(int $attachmentId, string $source): ?int
+    {
+        if ($attachmentId <= 0 || get_post_type($attachmentId) !== 'attachment') {
+            return null;
+        }
+
+        if (strpos((string) get_post_mime_type($attachmentId), 'video/') !== 0) {
+            return null;
+        }
+
+        return wp_get_attachment_url($attachmentId) === $source ? $attachmentId : null;
     }
 
     public static function clear(int $stepId): void

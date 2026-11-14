@@ -127,7 +127,7 @@ final class QuizList
             $cta = __('Start test', 'turgor-exam-engine');
         }
 
-        return '<li class="tg-catalog__card">'
+        return '<li class="tg-catalog__card"' . CardTerms::attribute($quiz) . '>'
             . '<a class="tg-catalog__link" href="' . esc_url($url) . '">'
             . '<h3 class="tg-catalog__title">' . esc_html(get_the_title($quiz)) . '</h3>'
             . (has_excerpt($quiz) ? '<p class="tg-catalog__excerpt">' . esc_html(get_the_excerpt($quiz)) . '</p>' : '')
