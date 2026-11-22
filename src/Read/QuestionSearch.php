@@ -182,9 +182,11 @@ final class QuestionSearch
      * the corrupted type values), '' for both - the "no" view is the repair
      * list for questions that stop a quiz opening.
      *
-     * @param array{search?:string, category?:int, difficulty?:string, type?:string, markable?:string} $filters
+     * @param array{search?:string, category?:int, difficulty?:string, type?:string, markable?:string,
+     *               missing_alt?:bool} $filters
      * @return array{total:int, rows:list<array{id:int, title:string, type:string, snippet:string,
-     *               points:float, category:string, difficulty:string, quizzes:int, imported:bool}>}
+     *               points:float, category:string, difficulty:string, quizzes:int, imported:bool,
+     *               missing_alt:bool, passage_id:int|null, passage_title:string}>}
      */
     public static function browse(array $filters, int $page = 1, int $perPage = 30): array
     {
@@ -233,6 +235,10 @@ final class QuestionSearch
             $args[]  = $type;
         }
 
+        if (! empty($filters['missing_alt'])) {
+            $where[] = "(q.text_alt IS NULL OR q.text_alt = '')";
+        }
+
         $markable = (string) ($filters['markable'] ?? '');
 
         if ($markable === 'yes' || $markable === 'no') {
@@ -253,17 +259,20 @@ final class QuestionSearch
         ));
 
         $rows = (array) $wpdb->get_results($wpdb->prepare(
-            "SELECT q.id, q.title, q.type, q.text, q.points, q.difficulty, q.ld_question_id,
+            "SELECT q.id, q.title, q.type, q.text, q.text_alt, q.points, q.difficulty, q.ld_question_id,
                     c.name AS category,
+                    q.passage_id, p.title AS passage_title,
                     (SELECT COUNT(DISTINCT qq.quiz_id) FROM %i qq WHERE qq.question_id = q.id) AS quizzes
                FROM %i q
           LEFT JOIN %i c ON c.id = q.category_id
+          LEFT JOIN %i p ON p.id = q.passage_id
               WHERE {$whereSql}
               ORDER BY q.id DESC
               LIMIT %d OFFSET %d",
             Tables::quizQuestions(),
             Tables::questions(),
             Tables::questionCategories(),
+            Tables::passages(),
             ...array_merge($args, [$perPage, $offset])
         ));
         // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
@@ -272,19 +281,37 @@ final class QuestionSearch
 
         foreach ($rows as $row) {
             $found[] = [
-                'id'         => (int) $row->id,
-                'title'      => self::label((int) $row->id, (string) $row->title),
-                'type'       => (string) $row->type,
-                'snippet'    => self::snippet((string) $row->text),
-                'points'     => (float) $row->points,
-                'category'   => (string) ($row->category ?? ''),
-                'difficulty' => (string) ($row->difficulty ?? ''),
-                'quizzes'    => (int) $row->quizzes,
-                'imported'   => $row->ld_question_id !== null,
+                'id'            => (int) $row->id,
+                'title'         => self::label((int) $row->id, (string) $row->title),
+                'type'          => (string) $row->type,
+                'snippet'       => self::snippet((string) $row->text),
+                'points'        => (float) $row->points,
+                'category'      => (string) ($row->category ?? ''),
+                'difficulty'    => (string) ($row->difficulty ?? ''),
+                'quizzes'       => (int) $row->quizzes,
+                'imported'      => $row->ld_question_id !== null,
+                'missing_alt'   => trim((string) ($row->text_alt ?? '')) === '',
+                'passage_id'    => $row->passage_id === null ? null : (int) $row->passage_id,
+                'passage_title' => html_entity_decode((string) ($row->passage_title ?? ''), ENT_QUOTES, 'UTF-8'),
             ];
         }
 
         return ['total' => $total, 'rows' => $found];
+    }
+
+    /**
+     * Whether any question in the bank has its second language written: the
+     * sign the site teaches in two, so a question without one is worth
+     * pointing out.
+     */
+    public static function anyTranslated(): bool
+    {
+        global $wpdb;
+
+        return $wpdb->get_var($wpdb->prepare(
+            "SELECT 1 FROM %i WHERE text_alt IS NOT NULL AND text_alt <> '' LIMIT 1",
+            Tables::questions()
+        )) !== null;
     }
 
     /**
@@ -310,6 +337,29 @@ final class QuestionSearch
         }
 
         return $counts;
+    }
+
+    /**
+     * Topics and subtopics already in use, for the editor's suggestions.
+     *
+     * @return array{topics: list<string>, subtopics: list<string>}
+     */
+    public static function topics(int $limit = 500): array
+    {
+        global $wpdb;
+
+        $read = static fn (string $column): array => array_map('strval', (array) $wpdb->get_col($wpdb->prepare(
+            'SELECT DISTINCT %i FROM %i WHERE %i IS NOT NULL AND %i <> %s ORDER BY %i ASC LIMIT %d',
+            $column,
+            Tables::questions(),
+            $column,
+            $column,
+            '',
+            $column,
+            $limit
+        )));
+
+        return ['topics' => $read('topic'), 'subtopics' => $read('subtopic')];
     }
 
     /**

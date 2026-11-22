@@ -104,8 +104,62 @@ final class QuestionDraft
      */
     public static function fromRequest(array $post): array
     {
-        $raw = self::raw($post);
+        return self::fromArray(self::raw($post));
+    }
 
+    /**
+     * Sanitises form-shaped raw values before fromArray() reads them. The
+     * plain-text fields get sanitize_text_field, so "Q&A" stays "Q&A"; every
+     * other string, at any depth (answers included), gets wp_kses_post, which
+     * would turn that "&" into "&amp;". Non-strings are left alone.
+     *
+     * @param array<string, mixed> $raw
+     * @return array<string, mixed>
+     */
+    public static function sanitizeRaw(array $raw): array
+    {
+        $plain = ['category', 'topic', 'subtopic', 'title', 'passage'];
+        $clean = [];
+
+        foreach ($raw as $key => $value) {
+            if (is_string($value)) {
+                $clean[$key] = in_array($key, $plain, true) ? sanitize_text_field($value) : wp_kses_post($value);
+            } elseif (is_array($value)) {
+                $clean[$key] = self::sanitizeRawDeep($value);
+            } else {
+                $clean[$key] = $value;
+            }
+        }
+
+        return $clean;
+    }
+
+    /**
+     * @param array<array-key, mixed> $values
+     * @return array<array-key, mixed>
+     */
+    private static function sanitizeRawDeep(array $values): array
+    {
+        foreach ($values as $key => $value) {
+            if (is_string($value)) {
+                $values[$key] = wp_kses_post($value);
+            } elseif (is_array($value)) {
+                $values[$key] = self::sanitizeRawDeep($value);
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * The same reading as fromRequest(), from the form's values directly:
+     * what Question Studio sends as JSON is that same shape.
+     *
+     * @param array<string, mixed> $raw
+     * @return array<string, mixed>
+     */
+    public static function fromArray(array $raw): array
+    {
         $type = isset($raw['type']) ? sanitize_key((string) $raw['type']) : '';
 
         // True/false is a shortcut in the form, not a type in the bank: it is
@@ -206,8 +260,8 @@ final class QuestionDraft
                 'is_correct' => ! empty($answer['correct']),
                 'match_text' => $match,
                 // A rating scale's score for this point, or an imported
-                // answer's own marks carried through the question bank's
-                // editor - see QuestionForm::answerRow(). Absent, the
+                // answer's own marks carried through the Studio's
+                // editor. Absent, the
                 // question's marks apply.
                 'points'     => isset($answer['points']) && is_numeric(trim((string) $answer['points']))
                     ? (float) $answer['points']

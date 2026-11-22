@@ -71,7 +71,7 @@ final class QuizAttempts
         if ($quizId === null) {
             return new WP_Error(
                 'tg_quiz_not_found',
-                'That quiz has not been imported.',
+                __('That quiz has not been imported.', 'turgor-exam-engine'),
                 ['status' => 404]
             );
         }
@@ -99,7 +99,7 @@ final class QuizAttempts
             if ($availability['window'] !== QuizWindow::OPEN) {
                 return new WP_Error(
                     $availability['window'] === QuizWindow::NOT_OPEN ? 'tg_quiz_not_open' : 'tg_quiz_closed',
-                    $availability['window'] === QuizWindow::NOT_OPEN ? 'This quiz has not opened yet.' : 'This quiz has closed.',
+                    $availability['window'] === QuizWindow::NOT_OPEN ? __('This quiz has not opened yet.', 'turgor-exam-engine') : __('This quiz has closed.', 'turgor-exam-engine'),
                     [
                         'status'    => 409,
                         'opens_at'  => $availability['opens_at'],
@@ -110,7 +110,7 @@ final class QuizAttempts
 
             return new WP_Error(
                 'tg_attempt_limit_reached',
-                'You have used all of your attempts at this quiz.',
+                __('You have used all of your attempts at this quiz.', 'turgor-exam-engine'),
                 ['status' => 409]
             );
         }
@@ -201,14 +201,14 @@ final class QuizAttempts
         if (QuizAttempt::hasExpired($attemptId)) {
             return new WP_Error(
                 'tg_attempt_expired',
-                'Your time for this quiz has run out. You can still submit what you have answered.',
+                __('Your time for this quiz has run out. You can still submit what you have answered.', 'turgor-exam-engine'),
                 ['status' => 409]
             );
         }
 
         return new WP_Error(
             'tg_answer_not_recorded',
-            'That answer could not be recorded - the attempt is closed, or the question is not on this paper.',
+            __('That answer could not be recorded - the attempt is closed, or the question is not on this paper.', 'turgor-exam-engine'),
             ['status' => 409]
         );
     }
@@ -260,7 +260,7 @@ final class QuizAttempts
         if (! ReviewPolicy::allowed($attemptId)) {
             return new WP_Error(
                 'tg_review_withheld',
-                'The answers for this quiz are not available yet.',
+                __('The answers for this quiz are not available yet.', 'turgor-exam-engine'),
                 ['status' => 403]
             );
         }
@@ -279,7 +279,7 @@ final class QuizAttempts
         // review of an unfinished paper is the answer key with extra steps.
         return new WP_Error(
             'tg_attempt_not_graded',
-            'That attempt has not been submitted yet.',
+            __('That attempt has not been submitted yet.', 'turgor-exam-engine'),
             ['status' => 409]
         );
     }
@@ -307,14 +307,14 @@ final class QuizAttempts
 
     private static function noSuchAttempt(): WP_Error
     {
-        return new WP_Error('tg_attempt_not_found', 'No such attempt.', ['status' => 404]);
+        return new WP_Error('tg_attempt_not_found', __('No such attempt.', 'turgor-exam-engine'), ['status' => 404]);
     }
 
     private static function writeFailed(): WP_Error
     {
         return new WP_Error(
             'tg_attempt_write_failed',
-            'That could not be recorded. Please try again.',
+            __('That could not be recorded. Please try again.', 'turgor-exam-engine'),
             ['status' => 500]
         );
     }

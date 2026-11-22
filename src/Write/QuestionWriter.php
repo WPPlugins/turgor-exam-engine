@@ -136,7 +136,7 @@ final class QuestionWriter
                 'ld_question_id'   => null,
                 'question_post_id' => null,
                 'created_by'       => get_current_user_id() > 0 ? get_current_user_id() : null,
-            ] + self::columns($question));
+            ] + self::columns($question) + ['updated_at' => self::now()]);
 
             if ($inserted === false) {
                 throw new RuntimeException('Could not save the question.');
@@ -244,7 +244,7 @@ final class QuestionWriter
         $wpdb->query('START TRANSACTION');
 
         try {
-            $updated = $wpdb->update(Tables::questions(), self::columns($question), ['id' => $questionId]);
+            $updated = $wpdb->update(Tables::questions(), self::columns($question) + ['updated_at' => self::now()], ['id' => $questionId]);
 
             if ($updated === false) {
                 throw new RuntimeException('Could not save the question.');
@@ -290,11 +290,7 @@ final class QuestionWriter
             // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
 
-        $answered = (int) $wpdb->get_var($wpdb->prepare(
-            'SELECT COUNT(*) FROM %i WHERE question_id = %d',
-            Tables::attemptAnswers(),
-            $questionId
-        ));
+        $answered = self::answeredCount($questionId);
 
         if ($answered > 0) {
             // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an exception message, not output; every place that displays it escapes it there (esc_html() in admin notices, JSON in REST responses)
@@ -352,6 +348,40 @@ final class QuestionWriter
             Tables::quizQuestions(),
             $questionId
         )));
+    }
+
+    /**
+     * When the question was last saved here, in UTC, or null for a row
+     * nothing here has saved (imported) or that does not exist.
+     */
+    public static function updatedAt(int $questionId): ?string
+    {
+        global $wpdb;
+
+        $value = $wpdb->get_var($wpdb->prepare(
+            'SELECT updated_at FROM %i WHERE id = %d',
+            Tables::questions(),
+            $questionId
+        ));
+
+        return $value === null ? null : (string) $value;
+    }
+
+    /** How many answers students have recorded against this question. */
+    public static function answeredCount(int $questionId): int
+    {
+        global $wpdb;
+
+        return (int) $wpdb->get_var($wpdb->prepare(
+            'SELECT COUNT(*) FROM %i WHERE question_id = %d',
+            Tables::attemptAnswers(),
+            $questionId
+        ));
+    }
+
+    private static function now(): string
+    {
+        return current_time('mysql', true);
     }
 
     private static function exists(int $questionId): bool
@@ -444,16 +474,29 @@ final class QuestionWriter
      */
     public static function problems(array $question): array
     {
+        return array_column(self::problemsByField($question), 'message');
+    }
+
+    /**
+     * The same problems as problems(), each against the field that fixes it,
+     * so Question Studio can show a message under its own box. `answers.2`
+     * means the third entry of the `answers` array that was checked.
+     *
+     * @param array<string, mixed> $question
+     * @return list<array{field:string, message:string}>
+     */
+    public static function problemsByField(array $question): array
+    {
         $problems = [];
 
         $type = isset($question['type']) ? (string) $question['type'] : '';
 
         if (! in_array($type, self::CREATABLE, true)) {
-            $problems[] = sprintf(
+            $problems[] = self::problem('type', sprintf(
                 /* translators: %s: a question type name */
                 __('%s is not a question type this can create.', 'turgor-exam-engine'),
                 $type === '' ? __('(none)', 'turgor-exam-engine') : $type
-            );
+            ));
         }
 
         // Belt and braces against the list above drifting from the grader's.
@@ -461,7 +504,7 @@ final class QuestionWriter
         // that is scored zero for everybody, which is the failure the player's
         // unsupported-type gate exists to prevent.
         if ($type !== '' && ! QuestionTypes::isAutoGraded($type)) {
-            $problems[] = __('This engine cannot mark that type of question.', 'turgor-exam-engine');
+            $problems[] = self::problem('type', __('This engine cannot mark that type of question.', 'turgor-exam-engine'));
         }
 
         $difficulty = trim((string) ($question['difficulty'] ?? ''));
@@ -470,24 +513,24 @@ final class QuestionWriter
         // NON-blank value outside the known three is wrong, the same
         // "unknown, not missing" distinction QuestionTypes draws for `type`.
         if ($difficulty !== '' && ! in_array($difficulty, self::DIFFICULTIES, true)) {
-            $problems[] = sprintf(
+            $problems[] = self::problem('difficulty', sprintf(
                 /* translators: %s: the difficulty value that was not recognised */
                 __('%s is not a difficulty this can set.', 'turgor-exam-engine'),
                 $difficulty
-            );
+            ));
         }
 
         if (! self::hasContent((string) ($question['text'] ?? ''))) {
             // Not pedantry: QuestionTypes drops questions with no content from
             // the paper, so this one would be created and then never seen.
-            $problems[] = __('The question needs something to ask.', 'turgor-exam-engine');
+            $problems[] = self::problem('text', __('The question needs something to ask.', 'turgor-exam-engine'));
         }
 
         $question = self::normalized($question);
         $points   = isset($question['points']) ? (float) $question['points'] : 0.0;
 
         if ($points <= 0.0) {
-            $problems[] = __('A question must be worth more than zero marks.', 'turgor-exam-engine');
+            $problems[] = self::problem('points', __('A question must be worth more than zero marks.', 'turgor-exam-engine'));
         }
 
         $answers = isset($question['answers']) && is_array($question['answers'])
@@ -520,11 +563,11 @@ final class QuestionWriter
 
                 foreach ($answers as $index => $answer) {
                     if (! self::hasContent((string) ($answer['match_text'] ?? ''))) {
-                        $problems[] = sprintf(
+                        $problems[] = self::problem('answers.' . $index . '.match_text', sprintf(
                             /* translators: %d: which pair, counting from one */
                             __('Pair %d has nothing to match it with.', 'turgor-exam-engine'),
                             $index + 1
-                        );
+                        ));
                     }
                 }
 
@@ -538,11 +581,11 @@ final class QuestionWriter
 
                 foreach ($answers as $index => $answer) {
                     if (! isset($answer['points']) || ! is_numeric($answer['points']) || (float) $answer['points'] < 0) {
-                        $problems[] = sprintf(
+                        $problems[] = self::problem('answers.' . $index . '.points', sprintf(
                             /* translators: %d: which point on the scale, counting from one */
                             __('Scale point %d needs a score of 0 or more.', 'turgor-exam-engine'),
                             $index + 1
-                        );
+                        ));
                     }
                 }
 
@@ -558,11 +601,11 @@ final class QuestionWriter
         }
 
         if (count($answers) < 2) {
-            $problems[] = __('A choice question needs at least two answers.', 'turgor-exam-engine');
+            $problems[] = self::problem('answers', __('A choice question needs at least two answers.', 'turgor-exam-engine'));
         }
 
         if ($correct === 0) {
-            $problems[] = __('Tick the answer that is correct.', 'turgor-exam-engine');
+            $problems[] = self::problem('answers', __('Tick the answer that is correct.', 'turgor-exam-engine'));
         }
 
         // A "single" question with two right answers is not a preference, it
@@ -571,23 +614,29 @@ final class QuestionWriter
         // positions - meaning nobody could ever be right. Changing the type
         // for them silently would change how it is marked.
         if ($type === 'single' && $correct > 1) {
-            $problems[] = __(
+            $problems[] = self::problem('answers', __(
                 'A single-choice question can only have one correct answer. Use multiple choice instead.',
                 'turgor-exam-engine'
-            );
+            ));
         }
 
         foreach ($answers as $index => $answer) {
             if (mb_strlen((string) ($answer['text'] ?? '')) > self::MAX_ANSWER) {
-                $problems[] = sprintf(
+                $problems[] = self::problem('answers.' . $index, sprintf(
                     /* translators: %d: which answer, counting from one */
                     __('Answer %d is too long.', 'turgor-exam-engine'),
                     $index + 1
-                );
+                ));
             }
         }
 
         return $problems;
+    }
+
+    /** @return array{field:string, message:string} */
+    private static function problem(string $field, string $message): array
+    {
+        return ['field' => $field, 'message' => $message];
     }
 
     /**
@@ -595,19 +644,19 @@ final class QuestionWriter
      * blank.
      *
      * @param list<array<string, mixed>> $answers
-     * @return list<string>
+     * @return list<array{field:string, message:string}>
      */
     private static function itemProblems(array $answers, string $tooFew): array
     {
-        $problems = count($answers) < 2 ? [$tooFew] : [];
+        $problems = count($answers) < 2 ? [self::problem('answers', $tooFew)] : [];
 
         foreach ($answers as $index => $answer) {
             if (! self::hasContent((string) ($answer['text'] ?? ''))) {
-                $problems[] = sprintf(
+                $problems[] = self::problem('answers.' . $index, sprintf(
                     /* translators: %d: which item, counting from one */
                     __('Item %d is blank.', 'turgor-exam-engine'),
                     $index + 1
-                );
+                ));
             }
         }
 
@@ -673,22 +722,22 @@ final class QuestionWriter
      * hand would be adding to a known pile of broken data.
      *
      * @param list<array{text?:string}> $answers
-     * @return list<string>
+     * @return list<array{field:string, message:string}>
      */
     private static function clozeProblems(array $answers): array
     {
         if (count($answers) !== 1) {
-            return [__('A fill-in-the-blank question is one sentence with gaps in it.', 'turgor-exam-engine')];
+            return [self::problem('template', __('A fill-in-the-blank question is one sentence with gaps in it.', 'turgor-exam-engine'))];
         }
 
         $template = (string) ($answers[0]['text'] ?? '');
 
         if (ClozeTemplate::parse($template)->gapCount() === 0) {
             return [
-                __(
+                self::problem('template', __(
                     'Mark the answers with braces, like: The powerhouse of the cell is the {mitochondrion}.',
                     'turgor-exam-engine'
-                ),
+                )),
             ];
         }
 
@@ -706,12 +755,12 @@ final class QuestionWriter
      * none would silently mark every typed answer wrong forever.
      *
      * @param list<array{text?:string, is_correct?:bool}> $answers
-     * @return list<string>
+     * @return list<array{field:string, message:string}>
      */
     private static function freeAnswerProblems(array $answers): array
     {
         if (count($answers) < 1) {
-            return [__('A free-answer question needs at least one accepted answer.', 'turgor-exam-engine')];
+            return [self::problem('answers', __('A free-answer question needs at least one accepted answer.', 'turgor-exam-engine'))];
         }
 
         $problems = [];
@@ -719,11 +768,11 @@ final class QuestionWriter
 
         foreach ($answers as $index => $answer) {
             if (trim((string) ($answer['text'] ?? '')) === '') {
-                $problems[] = sprintf(
+                $problems[] = self::problem('answers.' . $index, sprintf(
                     /* translators: %d: which accepted answer, counting from one */
                     __('Answer %d is blank.', 'turgor-exam-engine'),
                     $index + 1
-                );
+                ));
             }
 
             if (! empty($answer['is_correct'])) {
@@ -732,7 +781,7 @@ final class QuestionWriter
         }
 
         if ($correct === 0) {
-            $problems[] = __('At least one accepted answer must be marked correct.', 'turgor-exam-engine');
+            $problems[] = self::problem('answers', __('At least one accepted answer must be marked correct.', 'turgor-exam-engine'));
         }
 
         return $problems;

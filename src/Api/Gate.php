@@ -53,7 +53,16 @@ final class Gate
 
     public static function register(): void
     {
-        $gate = new self(self::defaultHandlers());
+        $handlers = self::defaultHandlers();
+
+        // With nothing to serve there is nothing to intercept, and a filter
+        // on rest_post_dispatch runs for every REST response on the site -
+        // WordPress's own and every other plugin's included.
+        if ($handlers === []) {
+            return;
+        }
+
+        $gate = new self($handlers);
 
         add_filter('rest_post_dispatch', [$gate, 'filter'], 10, 3);
     }

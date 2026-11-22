@@ -383,187 +383,45 @@
 		makeDraggable
 	);
 
-	reflectEmpty();
-}());
+	// A question written in the Studio's drawer: fetch its row the way a
+	// search does, and put it on the paper unless it is already there. The
+	// paper is saved by Update, as for a search pick. Adding the row marks
+	// the quiz unsaved (builder-guard.js watches the list).
+	document.addEventListener('turgee:question-saved', function (event) {
+		var id = event.detail && Number(event.detail.id);
 
-/**
- * The question composer: add answer rows, and keep "single choice" single.
- *
- * A SEPARATE IIFE, ON PURPOSE. The builder above returns early when there is
- * no question list - a quiz post with no imported row draws no builder at all -
- * and the composer is not in that markup either, so this simply finds nothing
- * and stops. Sharing the closure would have tied one to the other's guard.
- */
-(function () {
-	'use strict';
-
-	var answers = document.querySelector('[data-tg-answers]');
-
-	if (!answers) {
-		return;
-	}
-
-	var add = document.querySelector('[data-tg-add-answer]');
-	var type = document.querySelector('[data-tg-q-type]');
-	var cloze = document.querySelector('[data-tg-cloze]');
-	var choice = document.querySelector('[data-tg-choice]');
-
-	/**
-	 * A fill-in-the-blank question is one sentence with braces in it; a choice
-	 * question is a list of options. Showing both at once asks the editor to
-	 * work out which half applies to them.
-	 *
-	 * Both keep posting while hidden - hiding a field does not remove it from
-	 * the form - which is why the writer decides what to read from the TYPE
-	 * rather than from what happens to be filled in.
-	 */
-	function showFieldsForType() {
-		var current = type ? type.value : '';
-		var isCloze = current === 'cloze_answer';
-
-		if (cloze) {
-			cloze.hidden = !isCloze;
-		}
-
-		if (choice) {
-			// An essay has no rows at all: a student writes it, a teacher
-			// marks it.
-			choice.hidden = isCloze || current === 'essay' || current === 'true_false';
-
-			// CSS keys off this: a free-answer row is something typed, so
-			// it has no "Add image" button.
-			choice.setAttribute('data-type', current);
-		}
-
-		// Words and fields that only make sense for one type - "Accepted
-		// answers" and the range syntax for free answer, partial marks for
-		// multiple choice. Hidden rather than removed, so they still post.
-		// Each attribute holds a space-separated list of types.
-		function listed(el, attribute) {
-			return el.getAttribute(attribute).split(/\s+/).indexOf(current) !== -1;
-		}
-
-		Array.prototype.forEach.call(document.querySelectorAll('[data-tg-only-type]'), function (el) {
-			el.hidden = !listed(el, 'data-tg-only-type');
-		});
-
-		Array.prototype.forEach.call(document.querySelectorAll('[data-tg-not-type]'), function (el) {
-			el.hidden = listed(el, 'data-tg-not-type');
-		});
-	}
-
-	/**
-	 * Names have to stay unique across the whole form, and the index in the
-	 * name is what groups a checkbox with its text box in $_POST. Counting the
-	 * rows that exist would reuse an index after a row is removed.
-	 */
-	var next = answers.querySelectorAll('[data-tg-answer]').length;
-
-	if (add) {
-		add.addEventListener('click', function () {
-			var row = answers.querySelector('[data-tg-answer]');
-
-			if (!row) {
-				return;
-			}
-
-			// Cloned from a row PHP rendered rather than built here, so the
-			// markup, the classes and the accessible label cannot drift from
-			// the ones above it.
-			var copy = row.cloneNode(true);
-
-			Array.prototype.forEach.call(copy.querySelectorAll('input'), function (input) {
-				input.name = input.name.replace(/\[answers\]\[\d+\]/, '[answers][' + next + ']');
-				input.checked = false;
-				input.value = input.type === 'checkbox' ? '1' : '';
-
-				// "Answer 1" is that row's own label; "Its match" and
-				// "Second language" say what the box is for and stay.
-				if (/\[text\]$/.test(input.name)) {
-					input.placeholder = '';
-				}
-			});
-
-			answers.appendChild(copy);
-			next++;
-
-			var field = copy.querySelector('input[type="text"]');
-
-			if (field) {
-				field.focus();
-			}
-		});
-	}
-
-	/**
-	 * Single choice means ONE right answer, so ticking a second unticks the
-	 * first.
-	 *
-	 * They stay checkboxes rather than becoming radios. A radio group cannot
-	 * be cleared once a button is pressed, so an editor who ticked the wrong
-	 * one could never get back to "none chosen" - and switching the type from
-	 * multiple to single would have to rebuild every input's type attribute
-	 * mid-form.
-	 *
-	 * The writer refuses a single-choice question with two correct answers, so
-	 * this is the same rule enforced where it can be seen rather than after
-	 * the save.
-	 */
-	answers.addEventListener('change', function (event) {
-		var box = event.target;
-
-		if (!box.hasAttribute || !box.hasAttribute('data-tg-correct') || !box.checked) {
+		if (!id || chosenIds().indexOf(String(id)) !== -1) {
 			return;
 		}
 
-		if (!type || type.value !== 'single') {
-			return;
-		}
+		var body = new URLSearchParams();
+		body.append('action', config.action);
+		body.append('nonce', config.nonce);
+		body.append('ids[]', String(id));
 
-		Array.prototype.forEach.call(
-			answers.querySelectorAll('[data-tg-correct]'),
-			function (other) {
-				if (other !== box) {
-					other.checked = false;
-				}
+		fetch(config.ajaxUrl, {
+			method: 'POST',
+			credentials: 'same-origin',
+			body: body
+		}).then(function (response) {
+			return response.json();
+		}).then(function (payload) {
+			var question = payload && payload.success && payload.data && payload.data.questions[0];
+
+			if (!question) {
+				throw new Error('no row');
 			}
-		);
+
+			if (chosenIds().indexOf(String(question.id)) === -1) {
+				addRow(question);
+			}
+		}).catch(function () {
+			// Saved in the bank all the same: say so, and how to add it.
+			showMessage(config.strings.notAdded.replace('%d', String(id)));
+		});
 	});
 
-	/**
-	 * Switching to single choice with several ticked leaves only the first.
-	 *
-	 * Doing nothing here would let a form sit in a state the writer refuses,
-	 * with the reason only arriving after Update.
-	 */
-	if (type) {
-		type.addEventListener('change', showFieldsForType);
-
-		type.addEventListener('change', function () {
-			if (type.value !== 'single') {
-				return;
-			}
-
-			var seen = false;
-
-			Array.prototype.forEach.call(
-				answers.querySelectorAll('[data-tg-correct]'),
-				function (box) {
-					if (!box.checked) {
-						return;
-					}
-
-					if (seen) {
-						box.checked = false;
-					}
-
-					seen = true;
-				}
-			);
-		});
-	}
-
-	showFieldsForType();
+	reflectEmpty();
 }());
 
 /**
@@ -607,97 +465,6 @@
 		});
 
 		reflect();
-	});
-}());
-
-/**
- * "Add image" on the question composer - opens WordPress's own media
- * library and inserts the chosen image into whichever textarea the button
- * names, via QuizBuilder::mediaButton().
- *
- * wp.media(), NOT a file input of our own. Re-implementing upload, crop and
- * alt-text handling here would duplicate a flow WordPress already gets
- * right, and this is the same object the classic editor's own "Add Media"
- * button opens.
- *
- * A SEPARATE IIFE, same reasoning as the composer's own block above: this
- * finds nothing and quietly does nothing on a quiz post with no composer
- * drawn at all, rather than assuming the elements it wants exist.
- */
-(function () {
-	'use strict';
-
-	var selector = '[data-tg-insert-media], [data-tg-insert-media-answer]';
-
-	if (!document.querySelector(selector) || typeof wp === 'undefined' || !wp.media) {
-		return;
-	}
-
-	function insertAtCursor(field, markup) {
-		var start = field.selectionStart;
-		var end = field.selectionEnd;
-
-		if (typeof start !== 'number') {
-			field.value += markup;
-			return;
-		}
-
-		field.value = field.value.slice(0, start) + markup + field.value.slice(end);
-		field.selectionStart = field.selectionEnd = start + markup.length;
-		field.focus();
-	}
-
-	/**
-	 * The field a button writes into. Question, explanation and the like
-	 * name theirs by id; an answer row's button has no id to name, because
-	 * "Add another answer" clones the row - it writes into the [text] box of
-	 * the row it sits in.
-	 */
-	function targetFor(button) {
-		if (button.hasAttribute('data-tg-insert-media-answer')) {
-			var row = button.closest('[data-tg-answer]');
-
-			return row ? row.querySelector('input[name$="[text]"]') : null;
-		}
-
-		return document.getElementById(button.getAttribute('data-tg-insert-media'));
-	}
-
-	// ONE frame, opened lazily and reused - wp.media() is not free to
-	// construct - remembering which field the click came from. Listening on
-	// the document rather than on each button is what reaches answer rows
-	// cloned after this ran.
-	var frame = null;
-	var target = null;
-
-	document.addEventListener('click', function (event) {
-		var button = event.target.closest(selector);
-
-		if (!button) {
-			return;
-		}
-
-		event.preventDefault();
-		target = targetFor(button);
-
-		if (!target) {
-			return;
-		}
-
-		if (!frame) {
-			frame = wp.media({ multiple: false });
-
-			frame.on('select', function () {
-				var attachment = frame.state().get('selection').first().toJSON();
-				var alt = String(attachment.alt || '').replace(/"/g, '&quot;');
-
-				if (target) {
-					insertAtCursor(target, '<img src="' + attachment.url + '" alt="' + alt + '">');
-				}
-			});
-		}
-
-		frame.open();
 	});
 }());
 

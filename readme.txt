@@ -4,7 +4,7 @@ Tags: lms, quiz, exam, mock test, online courses
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.9.6
+Stable tag: 1.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -14,9 +14,7 @@ Mock tests and courses for WordPress: negative marking, timed papers in sections
 
 Turgor Exam Engine is a full LMS for WordPress, built around competitive-exam style tests. Run mock tests with negative marking, timed papers in sections and numeric-range answers, and build the courses that lead up to them, all on your own WordPress site and database - not a hosted service.
 
-[youtube https://youtu.be/_X1uFP8z_6A]
-
-Want the full walkthrough? Watch the [Turgor Exam Engine full guide](https://youtu.be/yb5U5vdabQY).
+[youtube https://youtu.be/yb5U5vdabQY]
 
 Made for coaching institutes, test-series sellers and teachers preparing students for exams like SSC, IBPS, JEE, NEET, GATE and CSIR NET.
 
@@ -27,6 +25,7 @@ Made for coaching institutes, test-series sellers and teachers preparing student
 * Standalone mock tests: open any quiz to every signed-in student from its own page, no course needed.
 * Timed papers split into named sections, with retake limits and question and answer shuffling. (A separate timer per section is part of Exam Mode in Turgor Exam Engine Pro.)
 * A question bank with categories, difficulty levels and topics: search it, filter it and edit any question, and every quiz that uses it changes with it.
+* Question Studio: write questions one after another without a page load, with formatted text, images, a visual formula editor, chemical formulae, a live preview, two languages side by side and keyboard shortcuts. A quiz can open it in a drawer to write a question straight onto the paper.
 * A Results screen listing every attempt, where you mark essays, give a student their retakes back, or re-mark attempts after correcting an answer key.
 * Sitewide defaults for every setting, overridable on any single quiz.
 * A per-question review after submission, and a results chart students can see with `[turgee_quiz_results]`.
@@ -143,6 +142,8 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 == Third-party libraries ==
 
 * [KaTeX](https://katex.org/) 0.16.11, MIT License - draws formulae in questions. Bundled minified as `assets/vendor/katex/katex.min.js` and `auto-render.min.js`, with its stylesheet and fonts; the source is at https://github.com/KaTeX/KaTeX.
+* [MathLive](https://mathlive.io/) 0.111.4, MIT License - the visual formula editor in Question Studio. Bundled minified as `assets/vendor/mathlive/mathlive.min.js` with its fonts; the source is at https://github.com/arnog/mathlive.
+* [TinyMCE](https://www.tiny.cloud/) 4.9.11 table plugin, LGPL-2.1 - tables in Question Studio's formatted fields (WordPress bundles TinyMCE without it). Bundled minified as `assets/vendor/tinymce-table/plugin.min.js`; the source is at https://github.com/tinymce/tinymce/tree/4.9.11.
 * [Chart.js](https://www.chartjs.org/) 4.5.1, MIT License - draws the quiz-results chart. Bundled minified as `assets/vendor/chart.umd.min.js`; the unminified source is at https://github.com/chartjs/Chart.js.
 
 == Screenshots ==
@@ -156,6 +157,26 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 7. A student's profile: scores, recent quizzes and activity.
 
 == Changelog ==
+
+= 1.0.0 =
+* New: Question Studio (Turgor Exam Engine > Questions). Write and edit questions one after another without a page load: a searchable list beside the editor, Save and next (keeps the type, marks, category, topic and difficulty), Duplicate, and keyboard shortcuts (listed under Help on the page).
+* New: formatted questions, explanations, hints and answers - bold, italic, sub- and superscript, lists, tables and images from the media library.
+* New: a visual formula editor (Ctrl+M) with a palette, ready-made formulas and optional LaTeX, and typed chemical formulae (Ctrl+Shift+M). Formulas are stored as before, so quizzes and the app show them unchanged.
+* New: a live preview of the question as students see it, beside the editor on wide screens or in a tab, at desktop or phone width.
+* New: two languages. Show the first language, the second (such as Hindi) or both side by side, and find the questions that have no translation yet.
+* New: passage sets. Write several questions under one reading passage; the passage stays above the editor through Save and next and shows above each question.
+* New: the Studio warns instead of overwriting when someone else saved the same question, keeps a copy of unsaved work in the browser, and shows each problem under the field that has it.
+* New: on a quiz, "Write a new question" opens the Studio in a drawer, and the saved question joins the quiz.
+* New: timed quiz attempts nobody submitted are closed and marked soon after their deadline (checked once an hour), as the student's own Submit would have. Untimed attempts are never closed.
+* New: filters for the app's lesson body, stylesheet and script (turgee_lesson_app_html, turgee_lesson_app_css, turgee_lesson_app_js), for add-ons.
+* Changed: the old Questions screen and the quiz screen's own question form are replaced by the Question Studio. Old links to the Questions screen open the Studio.
+* Changed: the question bank has its own permission, turgee_manage_questions. Administrators, Editors and Instructors have it; Authors and Contributors no longer see the question bank, which holds every answer key. Give the permission to another role to let it in.
+* Changed: Student sign-up follows WordPress's "Anyone can register" setting until you set Student sign-up yourself. Activating the plugin no longer opens sign-up on a site that had it closed.
+* Fixed: block lessons in the app no longer show empty paragraphs and broken lists.
+* Fixed: an answer saved at the moment a quiz was submitted could be left unmarked.
+* Fixed: editing an assignment answer no longer turns & and < into &amp; and &lt;.
+* Fixed: typed quiz answers are limited in length, and time tracking writes less to the database.
+* Fixed: error messages from the plugin's REST API can be translated.
 
 = 0.9.6 =
 * New: Settings > Student pages. Choose a My courses page, where students land after signing in, where they go after signing out, and a menu that gets a "Sign in" / "My courses" link. With no My courses page, sign-in works as before.
@@ -405,6 +426,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 1.0.0 =
+Adds the Question Studio, where questions are now written and edited. Only Administrators, Editors and Instructors can open the question bank; Student sign-up follows "Anyone can register" until set. Adds one database column, added automatically.
 
 = 0.9.6 =
 Adds Settings > Student pages (My courses page, where students land after signing in and out, and an account menu link), a brand font and readable lesson width. Includes 0.9.4 and 0.9.5. No database changes.

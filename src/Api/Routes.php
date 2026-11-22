@@ -16,6 +16,9 @@ use Turgor\LMS\Api\Handlers\FreeEnroll;
 use Turgor\LMS\Api\Handlers\LessonDetail;
 use Turgor\LMS\Api\Handlers\Lessons;
 use Turgor\LMS\Api\Handlers\Outline;
+use Turgor\LMS\Api\Handlers\Passages;
+use Turgor\LMS\Api\Handlers\QuestionMeta;
+use Turgor\LMS\Api\Handlers\Questions;
 use Turgor\LMS\Api\Handlers\QuizAttempts;
 use Turgor\LMS\Api\Handlers\ResolveLink;
 use Turgor\LMS\Api\Handlers\Quizzes;
@@ -91,6 +94,20 @@ final class Routes
      * the site owner turns it on in Settings.
      */
     public const CATALOGUE_PREVIEW = 'catalogue_preview';
+
+    /** Question Studio (Admin\Studio). Every one needs turgee_manage_questions. */
+    public const QUESTIONS = 'questions';
+    public const QUESTION = 'question';
+    public const QUESTION_META = 'question_meta';
+    public const QUESTION_CREATE = 'question_create';
+    public const QUESTION_UPDATE = 'question_update';
+    public const QUESTION_DELETE = 'question_delete';
+    public const QUESTION_VALIDATE = 'question_validate';
+    public const QUESTION_DUPLICATE = 'question_duplicate';
+    public const PASSAGES = 'passages';
+    public const PASSAGE = 'passage';
+    public const PASSAGE_CREATE = 'passage_create';
+    public const PASSAGE_UPDATE = 'passage_update';
 
     public static function boot(): void
     {
@@ -442,6 +459,94 @@ final class Routes
                 // is off, and serves only what the course pages already show.
                 'permission_callback' => '__return_true',
             ],
+
+            self::QUESTIONS => [
+                'route'               => '/questions',
+                'methods'             => 'GET',
+                'callback'            => [Questions::class, 'index'],
+                'permission_callback' => [Questions::class, 'canManage'],
+            ],
+
+            self::QUESTION => [
+                'route'               => '/questions/(?P<question_id>\d+)',
+                'methods'             => 'GET',
+                'callback'            => [Questions::class, 'show'],
+                'permission_callback' => [Questions::class, 'canManage'],
+                'args'                => self::questionIdArg(),
+            ],
+
+            self::QUESTION_META => [
+                'route'               => '/question-meta',
+                'methods'             => 'GET',
+                'callback'            => [QuestionMeta::class, 'handle'],
+                'permission_callback' => [Questions::class, 'canManage'],
+            ],
+
+            self::QUESTION_CREATE => [
+                'route'               => '/questions',
+                'methods'             => 'POST',
+                'callback'            => [Questions::class, 'store'],
+                'permission_callback' => [Questions::class, 'canManage'],
+            ],
+
+            // Checks a question without saving it. Registered as its own path,
+            // not a question id, so (?P<question_id>\d+) can never match it.
+            self::QUESTION_VALIDATE => [
+                'route'               => '/questions/validate',
+                'methods'             => 'POST',
+                'callback'            => [Questions::class, 'validate'],
+                'permission_callback' => [Questions::class, 'canManage'],
+            ],
+
+            self::QUESTION_UPDATE => [
+                'route'               => '/questions/(?P<question_id>\d+)',
+                'methods'             => 'PUT',
+                'callback'            => [Questions::class, 'update'],
+                'permission_callback' => [Questions::class, 'canChange'],
+                'args'                => self::questionIdArg(),
+            ],
+
+            self::QUESTION_DELETE => [
+                'route'               => '/questions/(?P<question_id>\d+)',
+                'methods'             => 'DELETE',
+                'callback'            => [Questions::class, 'destroy'],
+                'permission_callback' => [Questions::class, 'canChange'],
+                'args'                => self::questionIdArg(),
+            ],
+
+            self::QUESTION_DUPLICATE => [
+                'route'               => '/questions/(?P<question_id>\d+)/duplicate',
+                'methods'             => 'POST',
+                'callback'            => [Questions::class, 'duplicate'],
+                'permission_callback' => [Questions::class, 'canChange'],
+                'args'                => self::questionIdArg(),
+            ],
+            self::PASSAGES => [
+                'route'               => '/passages',
+                'methods'             => 'GET',
+                'callback'            => [Passages::class, 'index'],
+                'permission_callback' => [Questions::class, 'canManage'],
+            ],
+            self::PASSAGE => [
+                'route'               => '/passages/(?P<passage_id>\d+)',
+                'methods'             => 'GET',
+                'callback'            => [Passages::class, 'show'],
+                'permission_callback' => [Questions::class, 'canManage'],
+                'args'                => self::passageIdArg(),
+            ],
+            self::PASSAGE_CREATE => [
+                'route'               => '/passages',
+                'methods'             => 'POST',
+                'callback'            => [Passages::class, 'store'],
+                'permission_callback' => [Questions::class, 'canManage'],
+            ],
+            self::PASSAGE_UPDATE => [
+                'route'               => '/passages/(?P<passage_id>\d+)',
+                'methods'             => 'PUT',
+                'callback'            => [Passages::class, 'update'],
+                'permission_callback' => [Passages::class, 'canChange'],
+                'args'                => self::passageIdArg(),
+            ],
         ];
     }
 
@@ -475,10 +580,56 @@ final class Routes
      */
     public static function canReadStep(WP_REST_Request $request): bool
     {
-        return CourseAccess::userCanReadStep(
-            get_current_user_id(),
-            (int) $request['lesson_id']
-        );
+        $stepId = (int) $request['lesson_id'];
+
+        return self::isVisible($stepId, true)
+            && CourseAccess::userCanReadStep(get_current_user_id(), $stepId);
+    }
+
+    /**
+     * Is this post one the caller could open on the website at all?
+     *
+     * COURSE ACCESS IS NOT THE WHOLE QUESTION. CourseAccess answers "may this
+     * student open this course's steps" from the course structure, which
+     * lists a step whatever its post status. On the website WordPress itself
+     * refuses a draft, a scheduled or a private post before any of this
+     * plugin's code runs; over REST nothing did, so a lesson still being
+     * written was readable by id by anyone with access to its course - and
+     * for an open course that is anyone at all.
+     *
+     * So: published, or the caller is somebody WordPress would show it to
+     * anyway (`read_post` covers private posts for those who may read them,
+     * and drafts for those who may edit them).
+     *
+     * A password-protected lesson is refused where its BODY is what is
+     * returned ($body). The website asks for the password first; this route
+     * has no way to, and a caller who can edit the post never needed one.
+     *
+     * An id with no post behind it is left to the checks that follow, which
+     * already refuse it.
+     */
+    private static function isVisible(int $postId, bool $body = false): bool
+    {
+        $post = get_post($postId);
+
+        if (! $post instanceof \WP_Post) {
+            return true;
+        }
+
+        // WordPress cannot answer a capability question about a post whose
+        // type is not registered (it reports the call as a mistake), so such
+        // a post is simply not one of the exceptions below.
+        $known = post_type_exists($post->post_type);
+
+        if ($post->post_status !== 'publish' && ! ($known && current_user_can('read_post', $postId))) {
+            return false;
+        }
+
+        if ($body && (string) $post->post_password !== '' && ! ($known && current_user_can('edit_post', $postId))) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -490,10 +641,12 @@ final class Routes
      */
     public static function canSitQuiz(WP_REST_Request $request): bool
     {
-        return CourseAccess::userCanReadStep(
-            get_current_user_id(),
-            (int) $request['quiz_id']
-        );
+        $quizPostId = (int) $request['quiz_id'];
+
+        // A quiz still in draft is not sat by students, however open its
+        // course is - see isVisible().
+        return self::isVisible($quizPostId)
+            && CourseAccess::userCanReadStep(get_current_user_id(), $quizPostId);
     }
 
     /**
@@ -523,5 +676,31 @@ final class Routes
         }
 
         return QuizAttempt::ownerOf((int) $request['attempt_id']) === $userId;
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    private static function questionIdArg(): array
+    {
+        return [
+            'question_id' => [
+                'required'          => true,
+                'sanitize_callback' => 'absint',
+                'validate_callback' => static fn ($value): bool => absint($value) > 0,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function passageIdArg(): array
+    {
+        return [
+            'passage_id' => [
+                'required'          => true,
+                'sanitize_callback' => 'absint',
+                'validate_callback' => static fn ($value): bool => absint($value) > 0,
+            ],
+        ];
     }
 }

@@ -2,9 +2,9 @@
  * Warns before leaving a course or quiz screen with changes that are not saved.
  *
  * The builders save with the post's Update button. Rows added, moved or removed
- * on the screen, and questions written in the composer, exist only on the page
- * until then - and "Created and added" reads like a finished action. Closing the
- * tab at that point lost the placement and left the new lesson orphaned.
+ * on the screen exist only on the page until then - and "Created and added"
+ * reads like a finished action. Closing the tab at that point lost the
+ * placement and left the new lesson orphaned.
  *
  * WHAT COUNTS AS A CHANGE: any edit to a field inside the builders, and any row
  * added to or removed from a list. Typing in a search or filter box does not.
@@ -16,7 +16,7 @@
 
 	var dirty = false;
 
-	var scopes = '.tg-builder, .tg-side, .tg-access, .tg-quiz-settings, .tg-compose, .tg-dripbox';
+	var scopes = '.tg-builder, .tg-side, .tg-access, .tg-quiz-settings, .tg-dripbox';
 	var quiet = '[data-tg-filter], [data-tg-side-search], [data-tg-quiz-search], [data-tg-side-new], [data-tg-builder-pick]';
 
 	function mark(event) {

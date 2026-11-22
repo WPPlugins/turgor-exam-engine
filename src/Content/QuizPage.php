@@ -68,6 +68,19 @@ final class QuizPage
     /** The KaTeX release vendored at assets/vendor/katex/ (MIT licence). */
     public const KATEX_VERSION = '0.16.11';
 
+    /**
+     * Where a formula starts and ends in question HTML, for KaTeX's
+     * auto-render. THE one list: the quiz player gets it in
+     * window.turgeeMath and Question Studio in window.turgeeStudio.math, so
+     * a formula an author previews renders the same for students. A single
+     * $ is not a delimiter, so a price in a question stays a price.
+     */
+    public const MATH_DELIMITERS = [
+        ['left' => '$$', 'right' => '$$', 'display' => true],
+        ['left' => '\\[', 'right' => '\\]', 'display' => true],
+        ['left' => '\\(', 'right' => '\\)', 'display' => false],
+    ];
+
     public static function boot(): void
     {
         // Priority 20 on init, after LearnDash's default-priority registration.
@@ -191,6 +204,7 @@ final class QuizPage
                 'css'  => $base . 'vendor/katex/katex.min.css?ver=' . self::KATEX_VERSION,
                 'js'   => $base . 'vendor/katex/katex.min.js?ver=' . self::KATEX_VERSION,
                 'auto' => $base . 'vendor/katex/auto-render.min.js?ver=' . self::KATEX_VERSION,
+                'delimiters' => self::MATH_DELIMITERS,
             ]) . ';',
             'before'
         );

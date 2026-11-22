@@ -1,0 +1,28 @@
+{
+	"name": "turgor-exam-engine",
+	"private": true,
+	"description": "Build tooling for Question Studio. The plugin itself needs no Node at runtime.",
+	"license": "GPL-2.0-or-later",
+	"scripts": {
+		"build": "wp-scripts build studio/src/index.js --output-path=assets/studio",
+		"start": "wp-scripts start studio/src/index.js --output-path=assets/studio",
+		"test:js": "wp-scripts test-unit-js",
+		"lint:js": "wp-scripts lint-js studio",
+		"vendor": "node tools/vendor-studio.mjs",
+		"test:e2e": "playwright test -c tests/e2e/playwright.config.js"
+	},
+	"devDependencies": {
+		"@wordpress/api-fetch": "8.1.0",
+		"@wordpress/components": "44.0.0",
+		"@wordpress/element": "10.1.0",
+		"@wordpress/env": "12.1.0",
+		"@wordpress/i18n": "7.1.0",
+		"@wordpress/scripts": "37.1.0",
+		"jsdom": "31.0.1",
+		"katex": "0.16.11",
+		"mathlive": "0.111.4",
+		"tinymce": "4.9.11",
+		"vite": "8.3.8",
+		"vitest": "5.1.0"
+	}
+}

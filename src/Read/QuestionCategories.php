@@ -10,14 +10,14 @@ if (! defined('ABSPATH')) {
 use Turgor\LMS\Schema\Tables;
 
 /**
- * The category list, for the composer's autocomplete and the picker's
+ * The category list, for the Question Studio's autocomplete and the picker's
  * badges - the read half of QuestionCategoryWriter.
  */
 final class QuestionCategories
 {
     /**
      * Every category that exists, id => name, alphabetical - what the
-     * composer's <datalist> offers so an editor reusing "Cell Biology"
+     * Studio's <datalist> offers so an editor reusing "Cell Biology"
      * sees it rather than typing a near-duplicate.
      *
      * @return array<int, string>

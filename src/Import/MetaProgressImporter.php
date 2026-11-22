@@ -76,7 +76,7 @@ final class MetaProgressImporter
 
         foreach ($rows as $row) {
             $userId   = (int) $row->user_id;
-            $unpacked = maybe_unserialize($row->meta_value);
+            $unpacked = SerializedData::parse((string) $row->meta_value);
 
             if (! is_array($unpacked)) {
                 continue;
@@ -156,7 +156,7 @@ final class MetaProgressImporter
         $missing = 0;
 
         foreach ($rows as $row) {
-            $unpacked = maybe_unserialize($row->meta_value);
+            $unpacked = SerializedData::parse((string) $row->meta_value);
 
             if (! is_array($unpacked)) {
                 continue;

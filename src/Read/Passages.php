@@ -52,6 +52,56 @@ final class Passages
     }
 
     /**
+     * The questions under one passage, in id order: the order they were
+     * written in. Their order on a paper is the quiz builder's.
+     *
+     * @return list<array{id:int, title:string}>
+     */
+    public static function questionsOf(int $passageId): array
+    {
+        global $wpdb;
+
+        $rows = (array) $wpdb->get_results($wpdb->prepare(
+            'SELECT id, title, text FROM %i WHERE passage_id = %d ORDER BY id ASC',
+            Tables::questions(),
+            $passageId
+        ));
+
+        return array_map(
+            static fn (object $row): array => [
+                'id'    => (int) $row->id,
+                'title' => trim((string) $row->title) !== ''
+                    ? QuestionSearch::label((int) $row->id, (string) $row->title)
+                    : QuestionSearch::snippet((string) $row->text, 80),
+            ],
+            $rows
+        );
+    }
+
+    /**
+     * Passages whose title holds the words typed, A to Z, for attaching a
+     * question to one.
+     *
+     * @return list<array{id:int, title:string}>
+     */
+    public static function search(string $search, int $limit = 20): array
+    {
+        global $wpdb;
+
+        $rows = (array) $wpdb->get_results($wpdb->prepare(
+            'SELECT id, title FROM %i WHERE title LIKE %s ORDER BY title ASC LIMIT %d',
+            Tables::passages(),
+            '%' . $wpdb->esc_like(trim($search)) . '%',
+            max(1, min($limit, 100))
+        ));
+
+        return array_map(
+            static fn (object $row): array => ['id' => (int) $row->id, 'title' => html_entity_decode((string) $row->title, ENT_QUOTES, 'UTF-8')],
+            $rows
+        );
+    }
+
+    /**
      * Every passage title, for the question form's suggestions.
      *
      * @return string[]

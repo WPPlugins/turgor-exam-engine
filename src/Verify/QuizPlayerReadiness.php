@@ -109,7 +109,7 @@ final class QuizPlayerReadiness
      * taught to mark, or a corrupted type value inherited faithfully from
      * LearnDash's own source data (see suspectTypes()) - LearnDash could
      * not mark them either. Fixing one is now possible from this admin
-     * screen (the quiz builder's composer edits a question's type and
+     * screen (the Question Studio edits a question's type and
      * answers directly), which it was not before sub-project #6 - this is
      * the list that makes that reachable rather than theoretical.
      *
@@ -163,7 +163,7 @@ final class QuizPlayerReadiness
     /**
      * WHICH 9, NOT JUST HOW MANY - same reasoning as blockedQuizList(), for
      * the other way a quiz page comes up empty. A quiz with zero questions
-     * is not a type problem the composer can fix by editing one question;
+     * is not a type problem the Studio can fix by editing one question;
      * it is either a draft nobody finished importing questions into, or a
      * quiz post that legitimately has none yet. Naming it is still the
      * useful thing to hand back - "go look at #4821" beats "9 of them,

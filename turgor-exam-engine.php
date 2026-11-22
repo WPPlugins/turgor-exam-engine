@@ -3,7 +3,7 @@ declare(strict_types=1);
 /**
  * Plugin Name: Turgor Exam Engine
  * Description: Mock tests and exams with negative marking, timed sections and numeric-range answers, plus the courses around them.
- * Version:     0.9.6
+ * Version:     1.0.0
  * Requires PHP: 8.1
  * Requires at least: 6.7
  * Author:      Turgor Labs
@@ -17,7 +17,7 @@ if (! defined('ABSPATH')) {
     exit;
 }
 
-define('TURGEE_VERSION', '0.9.6');
+define('TURGEE_VERSION', '1.0.0');
 define('TURGEE_FILE', __FILE__);
 
 // The oldest Turgor Exam Engine Pro this release works with - see
@@ -36,6 +36,10 @@ register_activation_hook(__FILE__, [\Turgor\LMS\Schema\Installer::class, 'instal
 // never for a bulk activation, see ActivationRedirect's own docblock.
 register_activation_hook(__FILE__, [\Turgor\LMS\Admin\ActivationRedirect::class, 'markForRedirect']);
 
+// The hourly event that closes expired attempts would otherwise keep firing
+// into a plugin that is no longer loaded.
+register_deactivation_hook(__FILE__, [\Turgor\LMS\Write\ExpiredAttempts::class, 'unschedule']);
+
 add_action('plugins_loaded', static function (): void {
     if (get_option(\Turgor\LMS\Schema\Installer::VERSION_OPTION) !== \Turgor\LMS\Schema\Installer::SCHEMA_VERSION) {
         \Turgor\LMS\Schema\Installer::install();
@@ -53,15 +57,13 @@ add_action('init', [\Turgor\LMS\Access\Roles::class, 'maybeSync'], 1);
 // site switches it on in Settings. See Access\SharedContent.
 \Turgor\LMS\Access\SharedContent::boot();
 
-// Registered unconditionally, and a no-op until a route is both listed in
-// Gate::defaultHandlers() and switched on for that route. Wiring it now
-// means the seam is exercised on every deploy rather than first proving
-// itself on the day something depends on it.
+// A seam for replacing another plugin's REST responses route by route. It
+// lists no routes today (Gate::defaultHandlers() is empty), and with none it
+// hooks nothing.
 add_action('rest_api_init', [\Turgor\LMS\Api\Gate::class, 'register']);
 
-// Takes over the lb/v1 routes named in the turgee_api_claimed_routes option, and
-// only those. Empty by default, so installing the plugin changes no endpoint
-// until someone says which one - a deploy and a cutover stay separate events.
+// The plugin's own REST API, under turgee/v1: courses, lessons, enrolment,
+// completion and sitting a quiz. See Api\Routes.
 \Turgor\LMS\Api\Routes::boot();
 
 // Stands the LearnDash post types back up if - and only if - nothing else has
@@ -123,7 +125,7 @@ add_action('rest_api_init', [\Turgor\LMS\Api\Gate::class, 'register']);
 //
 // This is the piece that makes everything behind a quiz reachable. The grader,
 // the negative marking, the attempt allowance, the server-stamped clock and the
-// five lb/v1 attempt routes were all built and tested with nothing on the site
+// five turgee/v1 attempt routes were all built and tested with nothing on the site
 // able to start them. Stands aside entirely while LearnDash is active, and
 // renders an explanation rather than a player when the routes are unclaimed.
 \Turgor\LMS\Content\QuizPage::boot();
@@ -169,6 +171,11 @@ add_action('rest_api_init', [\Turgor\LMS\Api\Gate::class, 'register']);
 // QuizAttempt::submit() fires turgee_quiz_graded regardless, and the listener
 // itself decides whether to actually send anything.
 \Turgor\LMS\Write\Notifications::boot();
+
+// Submits timed attempts whose student never pressed Submit (a closed tab, a
+// dead battery), once an hour, so they are marked instead of staying "in
+// progress" for good. See Write\ExpiredAttempts.
+\Turgor\LMS\Write\ExpiredAttempts::boot();
 \Turgor\LMS\Content\LessonComments::boot();
 \Turgor\LMS\Content\Blocks::boot();
 \Turgor\LMS\Content\CourseArchive::boot();
@@ -264,6 +271,7 @@ if (is_admin()) {
     // question, editable after it is written, and every attempt, with
     // re-marking and retake resets.
     \Turgor\LMS\Admin\QuestionBank::boot();
+    \Turgor\LMS\Admin\Studio::boot();
     \Turgor\LMS\Admin\Results::boot();
     \Turgor\LMS\Admin\AssignmentsPage::boot();
     \Turgor\LMS\Admin\ResultsExport::boot();

@@ -102,7 +102,7 @@ final class MetaAttemptImporter
         $quizByPost  = self::quizIdsBy('quiz_post_id');
 
         foreach ($rows as $row) {
-            $attempts = maybe_unserialize($row->meta_value);
+            $attempts = SerializedData::parse((string) $row->meta_value);
 
             if (! is_array($attempts)) {
                 $result['errors'][] = sprintf('user %d: usermeta is not an array', (int) $row->user_id);

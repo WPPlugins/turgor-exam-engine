@@ -8,6 +8,7 @@ if (! defined('ABSPATH')) {
 }
 
 use Throwable;
+use Turgor\LMS\Access\Roles;
 use Turgor\LMS\Assets;
 use Turgor\LMS\Content\Types;
 use Turgor\LMS\Read\PaperReader;
@@ -15,7 +16,6 @@ use Turgor\LMS\Read\QuestionCategories;
 use Turgor\LMS\Read\QuestionSearch;
 use Turgor\LMS\Render\Kses;
 use Turgor\LMS\Score\QuestionTypes;
-use Turgor\LMS\Write\QuestionWriter;
 use Turgor\LMS\Write\QuizPool;
 use Turgor\LMS\Write\QuizSettings;
 use Turgor\LMS\Write\QuizStructure;
@@ -54,8 +54,8 @@ use WP_Post;
  *
  * Same rule as everywhere in src/: no wp_insert_post, no update_post_meta,
  * enforced by a static test. Questions live in turgee_questions - imported
- * from LearnDash, or written here with the composer
- * (QuestionWriter) - and this arranges them.
+ * from LearnDash, or written in the Question Studio (QuestionWriter, through
+ * the question routes) - and this arranges them.
  */
 final class QuizBuilder
 {
@@ -109,13 +109,17 @@ final class QuizBuilder
 
         $base = Assets::url();
 
-        // For the composer's "Add image" button - see mediaButton().
-        wp_enqueue_media();
 
         wp_enqueue_style('turgee-course-builder', $base . 'course-builder.css', [], Assets::version('course-builder.css'));
         wp_enqueue_script('turgee-quiz-builder', $base . 'quiz-builder.js', [], Assets::version('quiz-builder.js'), true);
         CourseBuilder::enqueueGuard();
         CourseBuilder::enqueuePaneOpener();
+
+        // The drawer: the Studio's editor and preview, for those who may
+        // write questions.
+        if (current_user_can(Roles::MANAGE_QUESTIONS)) {
+            Studio::enqueueApp();
+        }
 
         wp_localize_script('turgee-quiz-builder', 'turgeeQuizBuilder', [
             'ajaxUrl'  => admin_url('admin-ajax.php'),
@@ -125,7 +129,7 @@ final class QuizBuilder
             // different capability question from the write, and reusing one
             // token for both means a leak of the read token is a write token.
             'nonce'    => wp_create_nonce(self::SEARCH_ACTION),
-            'editUrl'  => QuestionBank::url(['action' => 'edit', 'question' => '__ID__']),
+            'editUrl'  => Studio::url('#/q/__ID__'),
             'strings'  => [
                 'searching' => __('Searching…', 'turgor-exam-engine'),
                 'none'      => __('No questions match that.', 'turgor-exam-engine'),
@@ -136,6 +140,8 @@ final class QuizBuilder
                 'down'      => __('Move down', 'turgor-exam-engine'),
                 'edit'      => __('Edit', 'turgor-exam-engine'),
                 'short'     => __('Type at least two characters.', 'turgor-exam-engine'),
+                /* translators: %d: question id */
+                'notAdded'  => __('Question #%d is saved, but it could not be added to this quiz here. Search for it above to add it.', 'turgor-exam-engine'),
             ],
         ]);
     }
@@ -156,7 +162,7 @@ final class QuizBuilder
         //
         // This used to refuse EVERY quiz without an imported row, which meant
         // a quiz somebody had just created - one LearnDash has never heard of
-        // and never will - could not be edited at all. The composer was
+        // and never will - could not be edited at all. The question drawer was
         // unreachable in exactly the case it exists for.
         if ($quizId <= 0 && QuizStructure::belongsToLearnDash((int) $post->ID)) {
             echo '<p class="tg-builder__empty">'
@@ -176,7 +182,7 @@ final class QuizBuilder
             printf(
                 '<p class="tg-builder__note">%s</p>',
                 esc_html__(
-                    'This is a new quiz. Add questions below, or write new ones, then press Publish or Save draft. Nothing is saved until you do.',
+                    'This is a new quiz. Add questions below, then press Publish or Save draft. Nothing is saved until you do.',
                     'turgor-exam-engine'
                 )
             );
@@ -208,8 +214,7 @@ final class QuizBuilder
         // THE LIST IS ALWAYS POSTED, EVEN WHEN IT IS EMPTY. A browser sends
         // no key at all for zero inputs, so without this a brand-new quiz -
         // or one whose last question was just removed - posts exactly what
-        // Quick Edit does, and save() leaves it alone: the new quiz's
-        // composer question was discarded, and the last
+        // Quick Edit does, and save() leaves it alone: the last
         // question could never be removed. 0 is not a question id;
         // CourseStructure::clean() drops it. Outside the <ol>, so the
         // script's rows never touch it.
@@ -223,14 +228,31 @@ final class QuizBuilder
 
         echo '</ol>';
 
+        $mayWrite = current_user_can(Roles::MANAGE_QUESTIONS);
+        $drawer   = $mayWrite && Studio::available();
+
         printf(
             '<p class="tg-builder__empty"%s>%s</p>',
             $questions === [] ? '' : ' hidden',
-            esc_html__('No questions yet. Search below to add one.', 'turgor-exam-engine')
+            $drawer
+                ? esc_html__('No questions yet. Search below to add one, or write a new one.', 'turgor-exam-engine')
+                : esc_html__('No questions yet. Search below to add one.', 'turgor-exam-engine')
         );
 
         self::renderSearch();
-        self::renderComposer((int) $post->ID);
+
+        // New questions are written in the Studio's drawer, saved through the
+        // question routes, and join this list as a row - see quiz-builder.js.
+        if ($drawer) {
+            echo '<div class="tg-builder__drawer" id="turgee-studio-drawer"></div>';
+        } elseif (! $mayWrite) {
+            // The question bank holds every answer key, so finding and writing
+            // questions needs its own permission (Roles::MANAGE_QUESTIONS).
+            printf(
+                '<p class="description">%s</p>',
+                esc_html__('Finding and writing questions needs permission to manage the question bank. Ask an administrator.', 'turgor-exam-engine')
+            );
+        }
 
         echo '</div>';
     }
@@ -552,108 +574,6 @@ final class QuizBuilder
     }
 
     /**
-     * The form that writes a question that never existed before.
-     *
-     * SAVED WITH THE QUIZ, like everything else in these builders. No AJAX,
-     * one Update button, and the question and its placement on the paper land
-     * in the same request - so there is no state where the question exists and
-     * the quiz does not know about it.
-     *
-     * IT IS A <details>, CLOSED BY DEFAULT
-     *
-     * Most visits to this screen are to reorder a paper, not to write a
-     * question, and an eight-field form open above the paper makes the common
-     * job harder. Closed, it is one line; open, it is the whole composer. It
-     * posts either way - a <details> element hides its contents, it does not
-     * remove them from the form - which is exactly why present() has to be the
-     * thing that decides whether anybody used it.
-     */
-    private static function renderComposer(int $postId): void
-    {
-        // A question that failed to save comes back exactly as it was typed,
-        // with the form open - the notice says what was wrong, and making
-        // somebody type a whole question again to fix one box is the kind of
-        // thing that gets a composer abandoned.
-        $draft = self::takeDraft($postId);
-
-        printf(
-            '<details class="tg-compose"%s><summary class="tg-compose__open">%s</summary>',
-            $draft === null ? '' : ' open',
-            esc_html__('Write a new question', 'turgor-exam-engine')
-        );
-
-        // SAID BEFORE THEY TYPE, not after. A question created here has no
-        // LearnDash original, and QuizImporter::placeQuestions clears the
-        // paper and re-places only questions that have one.
-        // Only where there is a LearnDash import to re-run.
-        if (ImportPage::relevant()) {
-            printf(
-                '<p class="tg-compose__warning">%s</p>',
-                esc_html__(
-                    'Questions written here belong to this site, not to LearnDash - re-running the quiz import rebuilds only what LearnDash supplies and leaves this one where it is, at the end of the paper.',
-                    'turgor-exam-engine'
-                )
-            );
-        }
-
-        QuestionForm::render($draft === null ? QuestionForm::blank() : QuestionForm::fromRaw($draft));
-
-        printf(
-            '<p class="tg-compose__note">%s</p>',
-            esc_html__(
-                'The question is created when you update the quiz, and goes to the end of the paper.',
-                'turgor-exam-engine'
-            )
-        );
-
-        echo '</details>';
-    }
-
-    /** Where a composer draft that failed to save waits for the reload. */
-    private static function draftKey(int $postId): string
-    {
-        return 'turgee_quiz_draft_' . $postId . '_' . get_current_user_id();
-    }
-
-    /**
-     * @param array<string, mixed> $raw
-     */
-    private static function keepDraft(int $postId, array $raw): void
-    {
-        set_transient(self::draftKey($postId), $raw, 10 * MINUTE_IN_SECONDS);
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
-    private static function takeDraft(int $postId): ?array
-    {
-        $key   = self::draftKey($postId);
-        $draft = get_transient($key);
-
-        if (! is_array($draft)) {
-            return null;
-        }
-
-        delete_transient($key);
-
-        return $draft;
-    }
-
-    public static function answerRow(int $index): string
-    {
-        return QuestionForm::answerRow($index);
-    }
-
-    /**
-     * "Single choice" rather than "single", which is a column value.
-     */
-    public static function typeName(string $type): string
-    {
-        return QuestionForm::typeName($type);
-    }
-
-    /**
      * @param array{id:int, title:string, type:string, snippet:string} $question
      */
     private static function row(array $question, array $sections = [], int $sectionId = 0): string
@@ -749,8 +669,9 @@ final class QuizBuilder
      * The picker's search, over admin-ajax.
      *
      * A READ, and checked as one: the nonce proves the request came from a
-     * builder screen and the capability proves the caller may edit quizzes.
-     * Without the second, any logged-in subscriber could enumerate the
+     * builder screen and the capability proves the caller may open the
+     * question bank (Roles::MANAGE_QUESTIONS - not edit_posts, which a blog
+     * Contributor holds). Without the second, any such account could enumerate the
      * question bank - including, for a cloze question, the answer key, which
      * is stored inline in the question text.
      */
@@ -760,8 +681,13 @@ final class QuizBuilder
             wp_send_json_error(['message' => 'bad nonce'], 403);
         }
 
-        if (! current_user_can('edit_posts')) {
+        if (! current_user_can(Roles::MANAGE_QUESTIONS)) {
             wp_send_json_error(['message' => 'not allowed'], 403);
+        }
+
+        // A question just written in the drawer: its row, by id.
+        if (isset($_POST['ids'])) {
+            wp_send_json_success(['questions' => self::rowsFor(array_map('absint', (array) wp_unslash($_POST['ids'])))]);
         }
 
         $term = isset($_POST['term']) ? sanitize_text_field(wp_unslash($_POST['term'])) : '';
@@ -813,6 +739,20 @@ final class QuizBuilder
         }
 
         return $questions;
+    }
+
+    /**
+     * Builder rows for these questions, in the order given: what the drawer's
+     * saved question needs to join the paper the way a search pick does.
+     *
+     * @param list<int> $ids
+     * @return array<int, array<string, mixed>>
+     */
+    public static function rowsFor(array $ids): array
+    {
+        $ids = array_values(array_filter(array_map('absint', $ids)));
+
+        return $ids === [] ? [] : self::decorate(QuestionSearch::byIds($ids));
     }
 
     /**
@@ -933,32 +873,6 @@ final class QuizBuilder
         }
 
         $ids = array_map('absint', (array) wp_unslash($_POST[self::FIELD]));
-
-        // Only the "write a question" field, not the whole of $_POST. It is
-        // sanitized field by field where it is parsed: QuestionDraft::
-        // fromRequest() runs every value through sanitize_text_field()/
-        // sanitize_key()/wp_kses_post().
-        //
-        // Importing a whole paper from a spreadsheet is Turgor Exam Engine
-        // Pro's Quiz Toolkit; this plugin writes questions one at a time.
-        $request = [];
-
-        if (isset($_POST[QuestionDraft::FIELD]) && is_array($_POST[QuestionDraft::FIELD])) {
-            $request[QuestionDraft::FIELD] = map_deep(wp_unslash($_POST[QuestionDraft::FIELD]), 'wp_kses_post');
-        }
-
-        // WRITTEN BEFORE THE PAPER IS, so the new question can go on it in the
-        // same save. If creating it fails, the reordering the editor also did
-        // still lands - losing both because one was wrong would be punishing
-        // them twice for one mistake.
-        if (QuestionDraft::present($request)) {
-            try {
-                $ids[] = QuestionWriter::create(QuestionDraft::fromRequest($request));
-            } catch (Throwable $e) {
-                $problems[] = $e->getMessage();
-                self::keepDraft($postId, (array) $request[QuestionDraft::FIELD]);
-            }
-        }
 
         try {
             QuizStructure::setQuestions($quizId, $ids);

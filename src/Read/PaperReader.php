@@ -567,6 +567,11 @@ final class PaperReader
      * or more items - an unshuffled sorting question would arrive already
      * answered.
      *
+     * KEYED WITH A SERVER SECRET, unlike the other shuffles here. This order
+     * IS the answer key, and the student holds the attempt id, the question id
+     * and the item count - so a hash of only those could be worked out at
+     * home and reversed into the right answer. See shuffled().
+     *
      * @return list<int>
      */
     public static function permutation(int $attemptId, int $questionId, int $count, string $salt): array
@@ -577,7 +582,7 @@ final class PaperReader
             return $count === 1 ? [0] : [];
         }
 
-        $order = self::shuffled($positions, $attemptId, $salt . ':' . $questionId, static fn (int $p): int => $p);
+        $order = self::shuffled($positions, $attemptId, $salt . ':' . $questionId, static fn (int $p): int => $p, true);
 
         if ($order === $positions) {
             // Rotate by one: still deterministic, never already solved.
@@ -1057,18 +1062,28 @@ final class PaperReader
      * that would also try to be unpredictable to the person holding the
      * attempt id, which is not a threat model this feature has.
      *
+     * EXCEPT WHERE THE ORDER IS THE ANSWER KEY. permutation() passes $secret,
+     * and the hash is then an HMAC under this site's own salt: still the same
+     * order on every read of one attempt, and not computable by anyone who
+     * only has the paper. The salt is the site's; if it is ever rotated, an
+     * attempt still open gets a new order and keeps its recorded answers,
+     * which are stored as real positions, never as slots.
+     *
      * @template T
      * @param list<T> $items
      * @param callable(T):int $keyOf the id (question or answer position)
      *   that makes one item's hash reproducible
      * @return list<T>
      */
-    private static function shuffled(array $items, int $attemptId, string $salt, callable $keyOf): array
+    private static function shuffled(array $items, int $attemptId, string $salt, callable $keyOf, bool $secret = false): array
     {
         $keyed = [];
+        $key   = $secret ? wp_salt('auth') : '';
 
         foreach ($items as $item) {
-            $keyed[] = [$item, crc32($attemptId . ':' . $salt . ':' . $keyOf($item))];
+            $input = $attemptId . ':' . $salt . ':' . $keyOf($item);
+
+            $keyed[] = [$item, $secret ? hash_hmac('sha256', $input, $key) : crc32($input)];
         }
 
         usort($keyed, static fn (array $a, array $b): int => $a[1] <=> $b[1]);

@@ -35,6 +35,33 @@ final class TimeLog
      */
     private const MAX_PING_SECONDS = 300;
 
+    /**
+     * Whether a ping for this step was counted in the last $seconds seconds.
+     *
+     * One read on the (user_id, step_id) unique key. Never true for a step
+     * with no time logged yet, so a first ping is always counted.
+     */
+    public static function pingedWithin(int $userId, int $stepId, int $seconds): bool
+    {
+        global $wpdb;
+
+        $last = $wpdb->get_var($wpdb->prepare(
+            'SELECT updated_at FROM %i WHERE user_id = %d AND step_id = %d',
+            Tables::timeLog(),
+            $userId,
+            $stepId
+        ));
+
+        if (! is_string($last) || $last === '') {
+            return false;
+        }
+
+        // record() stamps updated_at in UTC.
+        $stamp = strtotime($last . ' UTC');
+
+        return $stamp !== false && (time() - $stamp) < $seconds;
+    }
+
     public static function record(int $userId, int $courseId, int $stepId, string $stepType, int $seconds): void
     {
         if ($userId <= 0 || $stepId <= 0 || $seconds <= 0) {

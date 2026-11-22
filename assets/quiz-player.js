@@ -96,14 +96,15 @@
 		loadMath();
 	}
 
+	// QuizPage::MATH_DELIMITERS, for a page whose inline settings did not
+	// arrive with the list. Written as that constant's JSON, which
+	// QuizPageTest compares it with.
+	var DEFAULT_DELIMITERS = [{"left":"$$","right":"$$","display":true},{"left":"\\[","right":"\\]","display":true},{"left":"\\(","right":"\\)","display":false}];
+
 	function renderMath(node) {
 		try {
 			window.renderMathInElement(node, {
-				delimiters: [
-					{ left: '$$', right: '$$', display: true },
-					{ left: '\\[', right: '\\]', display: true },
-					{ left: '\\(', right: '\\)', display: false }
-				],
+				delimiters: (window.turgeeMath && window.turgeeMath.delimiters) || DEFAULT_DELIMITERS,
 				throwOnError: false
 			});
 		} catch (error) {

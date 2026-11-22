@@ -51,7 +51,7 @@ final class ResolveLink
         if ($post === null) {
             return new WP_Error(
                 'tg_link_not_found',
-                'That link is not a course or lesson on this site.',
+                __('That link is not a course or lesson on this site.', 'turgor-exam-engine'),
                 ['status' => 404]
             );
         }
@@ -70,7 +70,7 @@ final class ResolveLink
         if ($courseId === null) {
             return new WP_Error(
                 'tg_link_not_found',
-                'That lesson does not belong to a course.',
+                __('That lesson does not belong to a course.', 'turgor-exam-engine'),
                 ['status' => 404]
             );
         }

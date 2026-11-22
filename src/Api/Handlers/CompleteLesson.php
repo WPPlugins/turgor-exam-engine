@@ -59,7 +59,7 @@ final class CompleteLesson
         if ($courseId === null) {
             return new WP_Error(
                 'tg_lesson_not_in_course',
-                'That lesson is not part of any course.',
+                __('That lesson is not part of any course.', 'turgor-exam-engine'),
                 ['status' => 404]
             );
         }
@@ -72,7 +72,7 @@ final class CompleteLesson
             // stop retrying against.
             return new WP_Error(
                 'tg_complete_failed',
-                'The completion could not be recorded.',
+                __('The completion could not be recorded.', 'turgor-exam-engine'),
                 ['status' => 500]
             );
         }
@@ -114,12 +114,12 @@ final class CompleteLesson
         $titles = array_values(array_filter(array_column($blockers, 'title')));
 
         if ($titles === []) {
-            return 'Lesson cannot be marked complete yet';
+            return __('Lesson cannot be marked complete yet', 'turgor-exam-engine');
         }
 
         return sprintf(
-            'Finish %s first: %s',
-            count($titles) === 1 ? 'this' : 'these',
+            /* translators: %s: the titles of the steps still to finish, separated by commas */
+            _n('Finish this first: %s', 'Finish these first: %s', count($titles), 'turgor-exam-engine'),
             implode(', ', array_slice($titles, 0, 5))
         );
     }

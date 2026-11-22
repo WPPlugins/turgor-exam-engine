@@ -59,7 +59,7 @@ final class LessonDetail
         $detail   = LessonReader::detail($lessonId);
 
         if ($detail === null) {
-            return new WP_Error('tg_lesson_not_found', 'Content not found', ['status' => 404]);
+            return new WP_Error('tg_lesson_not_found', __('Content not found', 'turgor-exam-engine'), ['status' => 404]);
         }
 
         $courseId = CourseAccess::courseIdForUserStep(get_current_user_id(), $lessonId);

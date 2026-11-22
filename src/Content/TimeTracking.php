@@ -102,14 +102,16 @@ final class TimeTracking
         // more than that and no more; and two pings for one step inside a few
         // seconds are a script, not a reader. Either way the report cannot be
         // padded by calling this in a loop.
+        //
+        // The gap is read from the time log's own row, which every counted
+        // ping already stamps. It used to be a transient per student and
+        // step: on a site with no object cache that is a write to wp_options
+        // every twenty seconds for every student reading a lesson.
         $seconds = min($seconds, self::MAX_CLAIM_SECONDS);
-        $gate    = 'turgee_tt_' . md5($userId . '|' . $stepId);
 
-        if (get_transient($gate) !== false) {
+        if (TimeLog::pingedWithin($userId, $stepId, self::MIN_GAP_SECONDS)) {
             wp_send_json_success();
         }
-
-        set_transient($gate, 1, self::MIN_GAP_SECONDS);
 
         $courseId = ElementorWidgets::courseIdFor($stepId, $userId);
         $stepType = $postType === Types::lesson() ? 'lesson' : 'topic';

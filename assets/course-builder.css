@@ -751,175 +751,6 @@
 	background: #e8f2fb;
 }
 
-/* ---------------------------------------------------------------
-   Quiz builder: writing a new question
-   --------------------------------------------------------------- */
-
-/*
- * Closed by default. Most visits to this screen are to reorder a paper, and an
- * eight-field form standing open above it makes the common job harder.
- */
-
-.tg-compose {
-	margin-top: 1.25em;
-	border: 1px solid #dcdcde;
-	border-radius: 6px;
-	background: #fff;
-}
-
-.tg-compose__open {
-	padding: 0.7em 0.9em;
-	font-weight: 600;
-	cursor: pointer;
-	list-style-position: inside;
-}
-
-.tg-compose[open] .tg-compose__open {
-	border-bottom: 1px solid #dcdcde;
-	background: #f6f7f7;
-	border-radius: 6px 6px 0 0;
-}
-
-.tg-compose > *:not(.tg-compose__open) {
-	margin-left: 0.9em;
-	margin-right: 0.9em;
-}
-
-/*
- * A question written here has no LearnDash original, and re-running the quiz
- * import clears the paper and re-places only questions that have one. Said
- * before anybody types rather than after they lose the work.
- */
-.tg-compose__warning {
-	margin-top: 0.9em;
-	padding: 0.6em 0.75em;
-	border-left: 4px solid #dba617;
-	background: #fcf9e8;
-	color: #50575e;
-}
-
-/*
- * quiz-builder.js shows and hides parts of the question form per type by
- * setting `hidden`. A display rule on the element itself beats the browser's
- * [hidden] style, so the attribute has to win explicitly.
- */
-.tg-compose [hidden],
-[data-tg-only-type][hidden],
-[data-tg-not-type][hidden] {
-	display: none !important;
-}
-
-/* Wide enough for its "quiz default" placeholder. */
-#tg-q-negative {
-	width: 9em;
-}
-
-.tg-compose__field {
-	display: flex;
-	flex-direction: column;
-	gap: 0.25em;
-	margin: 0.9em 0;
-}
-
-.tg-compose__field > label {
-	font-weight: 600;
-}
-
-.tg-compose__field .description {
-	font-size: 0.9em;
-}
-
-.tg-compose__media {
-	align-self: flex-start;
-}
-
-.tg-compose__row {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 1.25em;
-	align-items: flex-start;
-}
-
-.tg-compose__row .tg-compose__field {
-	flex: 0 1 auto;
-}
-
-.tg-compose__answers {
-	margin: 0.9em 0;
-	padding: 0.75em 0.9em;
-	border: 1px solid #dcdcde;
-	border-radius: 4px;
-	background: #f6f7f7;
-}
-
-.tg-compose__answers legend {
-	padding: 0 0.35em;
-	font-weight: 600;
-}
-
-.tg-compose__list {
-	margin: 0.5em 0;
-	padding: 0;
-	list-style: none;
-}
-
-.tg-compose__answer {
-	display: flex;
-	align-items: center;
-	gap: 0.6em;
-	margin: 0 0 0.4em;
-}
-
-/*
- * The tick is what makes an answer the right one, so it gets room rather than
- * sitting flush against the text box where it reads as decoration.
- */
-.tg-compose__correct {
-	flex: 0 0 auto;
-	display: flex;
-	align-items: center;
-	padding: 0.2em;
-	cursor: pointer;
-}
-
-.tg-compose__answer input[type="text"] {
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
-/* The row's own "Add image": centred on the row, never squeezed. */
-.tg-compose__answer .tg-compose__media {
-	align-self: center;
-	flex: none;
-}
-
-.tg-compose__note {
-	margin: 0.9em 0 1em;
-	color: #646970;
-}
-
-/*
- * Second-language boxes: one on each answer row, shown only while the
- * "Second language" section of the composer is open - most questions have
- * no translation, and four empty extra boxes on every one would be noise.
- */
-.tg-compose__alt-input {
-	display: none;
-}
-
-.tg-compose:has(.tg-compose__alt[open]) .tg-compose__alt-input {
-	display: block;
-}
-
-.tg-compose__alt {
-	margin: 0.6em 0 0.4em;
-}
-
-.tg-compose__alt > summary {
-	cursor: pointer;
-	font-weight: 600;
-}
-
 .tg-quiz-settings {
 	border: 1px solid #dcdcde;
 	padding: 0.8em 1em 1em;
@@ -963,7 +794,7 @@
 }
 
 /* ---------------------------------------------------------------
-   Edit link on a quiz builder row, and per-type composer fields
+   Edit link on a quiz builder row
    --------------------------------------------------------------- */
 
 .tg-builder__edit {
@@ -971,13 +802,8 @@
 	margin-right: 0.75em;
 }
 
-/* A free-answer row is typed by the student - an image there means nothing. */
-.tg-compose__answers[data-type="free_answer"] .tg-compose__media {
-	display: none;
-}
-
 /* ---------------------------------------------------------------
-   Turgor Exam Engine -> Questions (Admin\QuestionBank)
+   Filter bar and answer panels on the Results screens
    --------------------------------------------------------------- */
 
 .tg-question-bank__filters {
@@ -986,19 +812,6 @@
 	gap: 0.5em;
 	align-items: center;
 	margin: 1em 0;
-}
-
-.tg-question-bank__table td {
-	vertical-align: top;
-}
-
-.tg-question-bank__table .row-actions {
-	position: static;
-	left: auto;
-}
-
-.tg-question-bank__editor {
-	max-width: 60em;
 }
 
 .tg-question-bank__usage {
@@ -1012,14 +825,6 @@
 .tg-question-bank__usage ul {
 	margin: 0.25em 0 0.5em 1.25em;
 	list-style: disc;
-}
-
-.tg-compose--page {
-	padding: 0 1em;
-}
-
-.tg-question-bank__delete {
-	margin-top: 1em;
 }
 
 /* Quiz sections (QuizBuilder::renderSections) */
@@ -1038,17 +843,6 @@
 
 .tg-quiz-sections__table td {
 	padding: 0.2em 0.5em 0.2em 0;
-}
-
-/* Matching partner and rating-scale score on a composer row (QuestionForm::answerRow). */
-.tg-compose__match {
-	flex: 1 1 12em;
-}
-
-.tg-compose__score {
-	flex: none;
-	align-self: center;
-	white-space: nowrap;
 }
 
 /* ---- Dragging from the Add content panel, and a clearer outline ---- */

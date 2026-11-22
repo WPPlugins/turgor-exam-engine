@@ -311,8 +311,15 @@ final class Installer
      * URL (other plugins read that column), but the lesson asks the media
      * library for the file's current address, so a change of domain or a
      * move to https does not break the video - see LessonVideoReader::stored().
+     *
+     * 1.36.0 adds turgee_questions.updated_at, nullable: when a question was
+     * last saved by QuestionWriter. Question Studio sends back the value it
+     * loaded, and a save is refused when it no longer matches - somebody
+     * else saved in between. NULL (every imported or never-edited question)
+     * is a version like any other. dbDelta adds a nullable column on its
+     * own; the bump is what makes it run.
      */
-    public const SCHEMA_VERSION = '1.35.0';
+    public const SCHEMA_VERSION = '1.36.0';
     public const VERSION_OPTION = 'turgee_lms_schema_version';
 
     public static function install(): void
@@ -704,7 +711,7 @@ final class Installer
             // now resolves LearnDash's category NAME through
             // QuestionCategoryWriter::getOrCreate() and stores the local id
             // it gets back, the same get-or-create-by-name shape the
-            // composer and CSV import use for a question this site
+            // Question Studio and CSV import use for a question this site
             // authored itself. Existing rows carry the old, now-foreign
             // numbering until the next "Import questions" run rewrites
             // them - the same re-run-to-migrate story every other importer
@@ -743,6 +750,7 @@ final class Installer
                 explanation_alt text NULL,
                 ld_question_id int(10) unsigned NULL,
                 created_by bigint(20) unsigned NULL,
+                updated_at datetime NULL,
                 PRIMARY KEY  (id),
                 UNIQUE KEY ld_question (ld_question_id),
                 UNIQUE KEY question_post (question_post_id),

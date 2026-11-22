@@ -28,7 +28,7 @@ use Turgor\LMS\Schema\Tables;
  * ONE ROW PER NAME, MADE ON FIRST USE
  *
  * There is no admin screen for pre-declaring categories, on purpose - the
- * composer's category field and the LearnDash importer are the only two
+ * Question Studio's category field and the LearnDash importer are the only two
  * writers, and both already know the name they want; a separate "create a
  * category first" step would be a second place to keep the same list in
  * sync. getOrCreate() is idempotent and safe under a race: two requests
@@ -64,6 +64,31 @@ final class QuestionCategoryWriter
 
         if (mb_strlen($name) > self::MAX_NAME) {
             $name = mb_substr($name, 0, self::MAX_NAME);
+        }
+
+        // Rows saved before plain text stopped going through wp_kses_post()
+        // hold "&amp;" where the name has an "&"; the old form posts them back
+        // as a bare "&". Reuse such a row rather than add a near-duplicate.
+        // The exact name still wins, so a site that has both keeps using the
+        // plain one.
+        if (strpos($name, '&') !== false) {
+            $exact = $wpdb->get_var($wpdb->prepare(
+                'SELECT id FROM %i WHERE name = %s',
+                Tables::questionCategories(),
+                $name
+            ));
+
+            if ($exact === null) {
+                $legacy = $wpdb->get_var($wpdb->prepare(
+                    'SELECT id FROM %i WHERE name = %s',
+                    Tables::questionCategories(),
+                    wp_kses_post($name)
+                ));
+
+                if ($legacy !== null) {
+                    return (int) $legacy;
+                }
+            }
         }
 
         $result = $wpdb->query($wpdb->prepare(

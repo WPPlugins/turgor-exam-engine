@@ -70,7 +70,10 @@ final class AssignmentForm
         $out .= wp_nonce_field(self::NONCE, '_wpnonce', true, false);
         $out .= '<p><label for="tg-assignment-body">' . esc_html__('Your answer', 'turgor-exam-engine') . '</label>'
             . '<textarea id="tg-assignment-body" name="turgee_answer" rows="10" required maxlength="' . esc_attr((string) Assignments::MAX_BODY) . '">'
-            . esc_textarea($submission === null ? '' : wp_strip_all_tags((string) $submission->body))
+            // The stored answer is escaped text with <br> for its line breaks.
+            // Back to what the student typed, or every & and < they wrote
+            // comes back as &amp; and &lt; and is escaped again on each save.
+            . esc_textarea($submission === null ? '' : wp_specialchars_decode(wp_strip_all_tags((string) $submission->body), ENT_QUOTES))
             . '</textarea></p>';
         $out .= '<p><button type="submit" class="tg-assignment__submit">'
             . esc_html($submission === null ? __('Submit', 'turgor-exam-engine') : __('Update answer', 'turgor-exam-engine'))

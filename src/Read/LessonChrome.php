@@ -43,6 +43,15 @@ final class LessonChrome
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file in this plugin, returned as JSON data, never printed.
         $css = is_readable($file) ? file_get_contents($file) : false;
 
-        return is_string($css) ? $css : '';
+        $css = is_string($css) ? $css : '';
+
+        /**
+         * The stylesheet the app gets beside every lesson body, for an add-on
+         * that adds its own blocks' rules (Course Studio's learning blocks).
+         * Add to it; this one is a record of phone fixes (see above).
+         *
+         * @param string $css
+         */
+        return (string) apply_filters('turgee_lesson_app_css', $css);
     }
 }

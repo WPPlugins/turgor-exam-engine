@@ -274,7 +274,50 @@ final class QuizAttempt
     {
         global $wpdb;
 
-        $attempt = self::open($attemptId);
+        // One transaction, holding a lock on the attempt row from the moment
+        // it is read as open until the answer is written - see submit(),
+        // which takes the same lock before it reads the answers to mark.
+        $wpdb->query('START TRANSACTION');
+
+        try {
+            $saved = self::saveAnswerLocked($attemptId, $questionId, $selected, $filled);
+
+            $wpdb->query('COMMIT');
+
+            return $saved;
+        } catch (\Throwable $e) {
+            $wpdb->query('ROLLBACK');
+
+            throw $e;
+        }
+    }
+
+    /** The most a typed answer may hold - an essay, the longest of them. */
+    public const MAX_TYPED_LENGTH = 20000;
+
+    /** The most entries one answer may carry: gaps typed, or options chosen. */
+    private const MAX_ENTRIES = 200;
+
+    /**
+     * saveAnswer() itself, run inside saveAnswer()'s transaction.
+     *
+     * @param int[] $selected
+     */
+    private static function saveAnswerLocked(int $attemptId, int $questionId, array $selected, array $filled): bool
+    {
+        global $wpdb;
+
+        // BOUNDED BEFORE ANYTHING ELSE. Both lists are stored as sent, in a
+        // longtext column, by any signed-in student: without a limit one
+        // request could write megabytes under a single answer. No real paper
+        // comes near either figure, so nothing a student wrote is cut.
+        $selected = array_slice($selected, 0, self::MAX_ENTRIES);
+        $filled   = array_map(
+            static fn ($text): string => mb_substr((string) $text, 0, self::MAX_TYPED_LENGTH),
+            array_slice($filled, 0, self::MAX_ENTRIES)
+        );
+
+        $attempt = self::open($attemptId, true);
 
         if ($attempt === null || self::expired($attempt)) {
             return false;
@@ -492,13 +535,26 @@ final class QuizAttempt
         // foreach - on a 50-question paper, 100 extra round trips at the
         // exact moment load is highest: many students finishing the same
         // exam within the same few seconds.
-        $answers = self::paperAnswers($questionIds, self::givenAll($attemptId));
-
-        $graded = Grader::grade($answers, $points);
-
+        //
+        // READ INSIDE THE TRANSACTION, BEHIND A LOCK ON THE ATTEMPT ROW.
+        // saveAnswer() takes the same lock. Read before it, an answer saved
+        // between this read and the UPDATE below was recorded on a paper
+        // already marked without it: there in the review, worth nothing.
+        // Now a save either finishes first and is marked, or waits and is
+        // refused because the attempt is no longer open.
         $wpdb->query('START TRANSACTION');
 
         try {
+            $wpdb->get_var($wpdb->prepare(
+                'SELECT id FROM %i WHERE id = %d FOR UPDATE',
+                Tables::attempts(),
+                $attemptId
+            ));
+
+            $answers = self::paperAnswers($questionIds, self::givenAll($attemptId));
+
+            $graded = Grader::grade($answers, $points);
+
             Writer::query(
                 $wpdb->prepare(
                     'UPDATE %i
@@ -681,6 +737,9 @@ final class QuizAttempt
      * A quiz with no pass mark recorded passes on any submitted attempt - the
      * safe direction, and consistent with CompletionRules so a student cannot
      * be told they passed and then refused the lesson.
+     *
+     * The one exception is a paper worth nothing (no maximum score): there is
+     * no percentage to compare, and it is reported as not passed.
      */
     /**
      * Whether a finished attempt row passed - for a screen listing attempts,
@@ -729,16 +788,22 @@ final class QuizAttempt
         return max(0, $end - $started);
     }
 
-    private static function open(int $attemptId): ?object
+    /**
+     * @param bool $lock Hold the row until the caller's transaction ends, so
+     *                   the attempt cannot be submitted underneath it.
+     */
+    private static function open(int $attemptId, bool $lock = false): ?object
     {
         global $wpdb;
 
+        // phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- the only interpolated part is the fixed FOR UPDATE suffix
         return $wpdb->get_row($wpdb->prepare(
             "SELECT id, quiz_id, ends_at, question_snapshot FROM %i
-              WHERE id = %d AND status = 'in_progress'",
+              WHERE id = %d AND status = 'in_progress'" . ($lock ? ' FOR UPDATE' : ''),
             Tables::attempts(),
             $attemptId
         )) ?: null;
+        // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
     }
 
     private static function expired(object $attempt): bool

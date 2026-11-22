@@ -88,6 +88,17 @@ final class LessonReader
         });
 
         $html   = LessonHtml::sortHeadings($html);
+
+        /**
+         * The app's lesson body, for an add-on whose blocks need a different
+         * shape in the app than on the website: Course Studio turns its
+         * maths into what the app's MathJax reads, for one. Runs before the
+         * empty video slots are removed. Scripts in it never run in the app.
+         *
+         * @param string $html     The lesson body.
+         * @param int    $lessonId The lesson.
+         */
+        $html = (string) apply_filters('turgee_lesson_app_html', $html, $lessonId);
         // Settings > Videos inside lessons, "In the app" off: the lesson
         // reads as one with no video (the app may show them elsewhere).
         $videos = LessonVideoDisplay::inApp() ? LessonVideoReader::forStudent($lessonId) : [];
@@ -102,7 +113,19 @@ final class LessonReader
             $html    = $outline !== '' ? $outline : self::courseLink($lessonId, $html);
         }
 
-        return [
+        /**
+         * A script for the app to run once the lesson body is in place, for
+         * an add-on whose blocks need one: Course Studio's quick check and
+         * labelled diagram, for one. The app runs only this, never a script
+         * inside the lesson. Sent as `content_js`, and left out when empty;
+         * an app that does not know the field ignores it.
+         *
+         * @param string $js       The script, '' for none.
+         * @param int    $lessonId The lesson.
+         */
+        $js = (string) apply_filters('turgee_lesson_app_js', '', $lessonId);
+
+        $detail = [
             'id'          => $lessonId,
             'title'       => (string) get_the_title($lessonId),
             'content'     => $html,
@@ -122,6 +145,12 @@ final class LessonReader
             // could have more than one.
             'video'       => $videos[0] ?? null,
         ];
+
+        if (trim($js) !== '') {
+            $detail['content_js'] = $js;
+        }
+
+        return $detail;
     }
 
     /**

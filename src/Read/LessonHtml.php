@@ -269,7 +269,28 @@ final class LessonHtml
             $content
         );
 
+        // A block lesson (the block editor's, or Course Studio's) is already
+        // finished HTML, as WordPress itself treats it: the_content skips
+        // wpautop for content with blocks. Run over it, wpautop wrapped each
+        // block comment in a <p> of its own and left a </p> inside lists
+        // and columns where no <p> was open. The comments are dropped, as
+        // the website drops them, and nothing else changes.
+        if (has_blocks($content)) {
+            return strtr(self::renderShortcodes(self::withoutBlockComments($content)), $svgs);
+        }
+
         return strtr(self::renderShortcodes(wpautop($content)), $svgs);
+    }
+
+    /**
+     * The HTML of a block lesson without its block delimiters
+     * (`<!-- wp:name {"attrs"} -->`, `<!-- /wp:name -->`, `<!-- wp:name /-->`).
+     * WordPress escapes < and > inside the attributes' JSON, so a delimiter
+     * ends at its first `-->`. Other HTML comments are left alone.
+     */
+    public static function withoutBlockComments(string $content): string
+    {
+        return (string) preg_replace('/<!--\s+\/?wp:.*?-->\n?/s', '', $content);
     }
 
     /**

@@ -210,11 +210,11 @@ final class Menu
 
         add_submenu_page(
             self::SLUG,
+            __('Question Studio', 'turgor-exam-engine'),
             __('Questions', 'turgor-exam-engine'),
-            __('Questions', 'turgor-exam-engine'),
-            QuestionBank::CAPABILITY,
-            QuestionBank::SLUG,
-            [QuestionBank::class, 'render']
+            Studio::CAPABILITY,
+            Studio::SLUG,
+            [Studio::class, 'render']
         );
 
         add_submenu_page(
@@ -1357,7 +1357,7 @@ final class Menu
         foreach (self::counts() as $type => $count) {
             printf(
                 '<tr><td><a href="%s">%s</a></td><td>%d</td></tr>',
-                esc_url($type === self::LEARNDASH_QUESTIONS ? QuestionBank::url() : admin_url('edit.php?post_type=' . $type)),
+                esc_url($type === self::LEARNDASH_QUESTIONS ? Studio::url() : admin_url('edit.php?post_type=' . $type)),
                 esc_html(self::types()[$type] ?? $type),
                 (int) $count
             );

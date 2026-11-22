@@ -75,7 +75,7 @@ final class AppAttemptImporter
 
         foreach ($rows as $row) {
             $userId   = (int) $row->user_id;
-            $unpacked = maybe_unserialize($row->meta_value);
+            $unpacked = SerializedData::parse((string) $row->meta_value);
 
             if (! is_array($unpacked)) {
                 continue;
@@ -143,7 +143,7 @@ final class AppAttemptImporter
         $total = 0;
 
         foreach ($rows as $raw) {
-            $unpacked = maybe_unserialize($raw);
+            $unpacked = SerializedData::parse((string) $raw);
 
             if (! is_array($unpacked)) {
                 continue;

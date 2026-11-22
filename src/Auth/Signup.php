@@ -12,10 +12,12 @@ use WP_Error;
 /**
  * Front-end account creation.
  *
- * OWN SWITCH, NOT WORDPRESS'S. "Anyone can register" (users_can_register)
- * governs wp-login.php registration; an LMS site often keeps that closed and
- * still wants students to create their own accounts, so this has its own
- * option, on by default. Turning it off removes the screen, the link and
+ * OWN SWITCH, WHICH STARTS WHERE WORDPRESS'S IS. "Anyone can register"
+ * (users_can_register) governs wp-login.php registration; an LMS site often
+ * keeps that closed and still wants students to create their own accounts,
+ * so this has its own option. Until the owner sets it, it follows the
+ * WordPress setting: installing a plugin must not open account creation on a
+ * site that had it closed. Turning it off removes the screen, the link and
  * the handler.
  *
  * Creation is core's wp_insert_user(), so user_register fires and every other
@@ -36,7 +38,15 @@ final class Signup
 
     public static function enabled(): bool
     {
-        return get_option(self::OPTION, '1') !== '0';
+        $stored = get_option(self::OPTION, null);
+
+        // Set by the owner in Settings: that is the answer.
+        if ($stored === '0' || $stored === '1') {
+            return $stored === '1';
+        }
+
+        // Never set: whatever the site already decided about registration.
+        return (bool) get_option('users_can_register');
     }
 
     public static function setEnabled(bool $on): void

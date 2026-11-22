@@ -160,8 +160,8 @@ final class QuizStructure
      * imported, so its questions cannot be edited here yet". Which is correct
      * for a LearnDash quiz nobody has imported - and completely wrong for a
      * quiz somebody just created, which will never be imported because
-     * LearnDash has never heard of it. The composer was unreachable in exactly
-     * the case it was built for.
+     * LearnDash has never heard of it. Writing questions for a new quiz -
+     * the case the quiz builder exists for - was unreachable.
      *
      * A ROW IS ONLY CREATED WHEN LEARNDASH HAS NO QUIZ BEHIND THE POST
      *

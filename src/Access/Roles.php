@@ -18,6 +18,11 @@ if (! defined('ABSPATH')) {
  *
  * - `turgee_view_results` - see the Results screen and export it.
  * - `turgee_grade`        - mark essays, reset retakes, re-mark attempts.
+ * - `turgee_manage_questions` - open the question bank and search it from
+ *   the quiz builder. The bank holds every answer key on the site, so it is
+ *   not something `edit_posts` should open: a blog Contributor has that.
+ *   Administrators, Editors and Instructors get it; a site can grant it to
+ *   any other role.
  *
  * The course, lesson, sub-lesson and quiz post types use WordPress's standard
  * post capabilities, so the Instructor role needs only the usual author-level
@@ -31,10 +36,11 @@ final class Roles
 {
     public const VIEW_RESULTS = 'turgee_view_results';
     public const GRADE        = 'turgee_grade';
+    public const MANAGE_QUESTIONS = 'turgee_manage_questions';
     public const INSTRUCTOR   = 'turgee_instructor';
 
     public const VERSION_OPTION = 'turgee_lms_roles_version';
-    public const VERSION        = '1';
+    public const VERSION        = '2';
 
     /**
      * @return array<string, bool>
@@ -50,6 +56,7 @@ final class Roles
             'delete_posts'         => true,
             self::VIEW_RESULTS     => true,
             self::GRADE            => true,
+            self::MANAGE_QUESTIONS => true,
         ];
 
         $filtered = apply_filters('turgee_lms_instructor_caps', $caps);
@@ -64,6 +71,13 @@ final class Roles
         if ($admin !== null) {
             $admin->add_cap(self::VIEW_RESULTS);
             $admin->add_cap(self::GRADE);
+            $admin->add_cap(self::MANAGE_QUESTIONS);
+        }
+
+        // Editors already edit everybody's quizzes, so they keep the bank.
+        $editor = get_role('editor');
+        if ($editor !== null) {
+            $editor->add_cap(self::MANAGE_QUESTIONS);
         }
 
         // Rebuilt rather than patched, so a capability dropped by the filter
@@ -83,7 +97,7 @@ final class Roles
         update_option(self::VERSION_OPTION, self::VERSION, true);
     }
 
-    /** Remove the role and both capabilities from every role. */
+    /** Remove the role and the plugin's capabilities from every role. */
     public static function remove(): void
     {
         remove_role(self::INSTRUCTOR);
@@ -91,6 +105,7 @@ final class Roles
         foreach (wp_roles()->role_objects as $role) {
             $role->remove_cap(self::VIEW_RESULTS);
             $role->remove_cap(self::GRADE);
+            $role->remove_cap(self::MANAGE_QUESTIONS);
         }
 
         delete_option(self::VERSION_OPTION);

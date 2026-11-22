@@ -397,7 +397,7 @@ final class QuizImporter
      * moving into it.
      *
      * They go last, in the order they were already in, which is where the
-     * composer puts them and the only answer that does not reorder somebody
+     * quiz builder adds a question and the only answer that does not reorder somebody
      * else's paper.
      *
      * @param array<int, int> $sectionIds   category_id => turgee_quiz_sections.id
