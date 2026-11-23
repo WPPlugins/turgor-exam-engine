@@ -227,6 +227,14 @@ final class Routes
                         'sanitize_callback' => 'absint',
                         'validate_callback' => static fn ($value): bool => absint($value) > 0,
                     ],
+                    // Passed to the turgee_lesson_app_source and
+                    // turgee_lesson_app_detail filters; this plugin does
+                    // nothing else with it. Never an error, so an app that
+                    // always sends the reader's locale keeps working.
+                    'lang' => [
+                        'required' => false,
+                        'type'     => 'string',
+                    ],
                 ],
             ],
 

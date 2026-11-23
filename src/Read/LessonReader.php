@@ -57,9 +57,15 @@ use Turgor\LMS\Schema\Tables;
 final class LessonReader
 {
     /**
+     * @param string $lang What the app asked for in `lang`, as sent (a
+     *                     language code, say), '' for none. This plugin
+     *                     does nothing with it but hand it to the
+     *                     turgee_lesson_app_source and turgee_lesson_app_detail
+     *                     filters.
+     *
      * @return array<string, mixed>|null Null when the lesson does not exist.
      */
-    public static function detail(int $lessonId): ?array
+    public static function detail(int $lessonId, string $lang = ''): ?array
     {
         $post = get_post($lessonId);
 
@@ -74,10 +80,25 @@ final class LessonReader
         // runs in app mode, autop()'s do_shortcode() included: a tag first
         // rendered there in website mode came out as nothing (a REST request
         // has no current post), and the app then put that video at the top.
-        $html = LessonVideoTag::forApp(static function () use ($lessonId, $post, &$hasH5p): string {
+        $html = LessonVideoTag::forApp(static function () use ($lessonId, $post, $lang, &$hasH5p): string {
             // Tags become placeholders before wpautop() too, so it sees a
             // block <div> rather than a line of text to wrap in a <p>.
-            $raw = LessonVideoTag::forApp(static fn (): string => self::source($lessonId, $post));
+            $raw = LessonVideoTag::forApp(static function () use ($lessonId, $post, $lang): string {
+                /**
+                 * Filters the app's lesson body BEFORE it is prepared for
+                 * the app, so a replacement goes through the same H5P,
+                 * video-tag and paragraph handling as the original. The
+                 * app-side twin of turgee_lesson_body; an add-on can answer
+                 * it with the lesson in a second language, for one.
+                 *
+                 * @param string $raw      The lesson's source (Elementor's
+                 *                         output for an Elementor lesson,
+                 *                         else post_content).
+                 * @param int    $lessonId The lesson.
+                 * @param string $lang     The request's `lang`, '' for none.
+                 */
+                return (string) apply_filters('turgee_lesson_app_source', self::source($lessonId, $post), $lessonId, $lang);
+            });
 
             [$raw, $hasH5p] = self::normaliseH5p($raw);
 
@@ -150,7 +171,20 @@ final class LessonReader
             $detail['content_js'] = $js;
         }
 
-        return $detail;
+        /**
+         * Filters the whole lesson response, last. For an add-on that adds
+         * fields the app can read - the lesson's other languages and which
+         * one `content` is in, for one - or changes `title` to match a
+         * replaced body. The keys above are the app's contract: change
+         * their values, never remove them.
+         *
+         * @param array<string, mixed> $detail   The response.
+         * @param int                  $lessonId The lesson.
+         * @param string               $lang     The request's `lang`, '' for none.
+         */
+        $filtered = apply_filters('turgee_lesson_app_detail', $detail, $lessonId, $lang);
+
+        return is_array($filtered) ? $filtered + $detail : $detail;
     }
 
     /**

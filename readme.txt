@@ -4,7 +4,7 @@ Tags: lms, quiz, exam, mock test, online courses
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -157,6 +157,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 7. A student's profile: scores, recent quizzes and activity.
 
 == Changelog ==
+
+= 1.1.0 =
+* New: filters for add-ons that show a lesson another way, such as in a second language: turgee_lesson_body and turgee_lesson_above_body_html on the lesson page (asked only after the lock lets the reader in), and an optional lang on the app's lesson route, passed to turgee_lesson_app_source and turgee_lesson_app_detail. On their own they change nothing.
 
 = 1.0.0 =
 * New: Question Studio (Turgor Exam Engine > Questions). Write and edit questions one after another without a page load: a searchable list beside the editor, Save and next (keeps the type, marks, category, topic and difficulty), Duplicate, and keyboard shortcuts (listed under Help on the page).
@@ -426,6 +429,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 1.1.0 =
+Adds filters an add-on can use to show lessons in a second language. Lessons look the same as before. No database changes.
 
 = 1.0.0 =
 Adds the Question Studio, where questions are now written and edited. Only Administrators, Editors and Instructors can open the question bank; Student sign-up follows "Anyone can register" until set. Adds one database column, added automatically.

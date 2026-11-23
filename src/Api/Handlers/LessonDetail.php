@@ -56,7 +56,9 @@ final class LessonDetail
     public static function handle(WP_REST_Request $request)
     {
         $lessonId = (int) $request['lesson_id'];
-        $detail   = LessonReader::detail($lessonId);
+        // `lang` is passed through untouched for an add-on to answer (see
+        // LessonReader::detail); this plugin serves the lesson as written.
+        $detail   = LessonReader::detail($lessonId, sanitize_key((string) $request->get_param('lang')));
 
         if ($detail === null) {
             return new WP_Error('tg_lesson_not_found', __('Content not found', 'turgor-exam-engine'), ['status' => 404]);

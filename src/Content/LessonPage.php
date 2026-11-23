@@ -196,6 +196,36 @@ final class LessonPage
         // student is not on - and Next would land them on the lock.
         $courseId = (int) CourseAccess::courseIdForUserStep($userId, $stepId);
 
+        /**
+         * Filters the lesson body a reader who may open it is shown.
+         *
+         * Past the lock and nowhere before it: whatever this returns is the
+         * lesson, so it is only asked once the reader is allowed it. Runs
+         * before the videos are placed below, so a [turgee_video] tag in a
+         * replacement body (rendered with do_shortcode) places its video as
+         * one in the original does. Nothing in this plugin answers it; an
+         * add-on can, to show the same lesson another way - in a second
+         * language, for one.
+         *
+         * @param string $content  The lesson body, through the rest of the_content.
+         * @param int    $stepId   The lesson or topic being read.
+         * @param int    $courseId The course it is being read in. 0 if unknown.
+         * @param int    $userId   The reader. 0 when signed out.
+         */
+        $content = (string) apply_filters('turgee_lesson_body', $content, $stepId, $courseId, $userId);
+
+        /**
+         * Filters what is shown above the lesson body, inside the lesson's
+         * wrapper - a language switch, say. '' by default. Escaped on the way
+         * out, like turgee_lms_step_report_html.
+         *
+         * @param string $html     What to show. '' by default.
+         * @param int    $stepId   The lesson or topic being read.
+         * @param int    $courseId The course it is being read in. 0 if unknown.
+         * @param int    $userId   The reader. 0 when signed out.
+         */
+        $above = (string) apply_filters('turgee_lesson_above_body_html', '', $stepId, $courseId, $userId);
+
         // Contents BEFORE the chrome, and the order is the point. "What is in
         // this lesson" belongs with the lesson; "where am I and what is next"
         // belongs at the end of it. Putting Next above the lesson's own quiz
@@ -252,6 +282,7 @@ final class LessonPage
         // to a readable width under full-width and page-builder templates,
         // which otherwise run the text and the video edge to edge.
         return '<div class="tg-lesson">'
+            . Kses::html($above)
             . $player
             . self::protect($content, $userId)
             . Kses::html(
