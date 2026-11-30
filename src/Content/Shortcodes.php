@@ -171,7 +171,8 @@ final class Shortcodes
      *
      * Without Pro this is Render\CourseList, a grid of published courses.
      * Turgor Exam Engine Pro swaps in its product storefront through
-     * 'turgee_lms_course_catalog_html'.
+     * 'turgee_lms_course_catalog_html', which is handed the shortcode's
+     * attributes as its third argument (ids, limit, columns, type in Pro).
      *
      * @param array<string, mixed>|string $atts
      */
@@ -182,7 +183,7 @@ final class Shortcodes
         // Turgor Exam Engine Pro answers this filter with its storefront
         // (products, prices, bundles). Without it, the plain course grid.
         if (has_filter('turgee_lms_course_catalog_html')) {
-            return (string) apply_filters('turgee_lms_course_catalog_html', '', $userId);
+            return (string) apply_filters('turgee_lms_course_catalog_html', '', $userId, is_array($atts) ? $atts : []);
         }
 
         return CourseList::html($atts, $userId);

@@ -186,7 +186,7 @@ final class SettingsPage
             'notify-course-completed', 'notify-template-course-completed',
             'notify-assignment-graded', 'notify-template-assignment-graded',
             'lesson-comments',
-            'lesson-videos-website', 'lesson-videos-app',
+            'lesson-videos-website', 'lesson-videos-app', 'lesson-videos-below-text',
             'app-preview',
             'delete-data',
         ];
@@ -221,6 +221,7 @@ final class SettingsPage
                 'lesson-comments'     => self::toggleLessonComments($enabled),
                 'lesson-videos-website' => self::toggleLessonVideosOnWebsite($enabled),
                 'lesson-videos-app'   => self::toggleLessonVideosInApp($enabled),
+                'lesson-videos-below-text' => self::toggleLessonVideosBelowText($enabled),
                 'app-preview'         => self::toggleAppPreview($enabled),
                 'sign-in-link'        => self::saveSignInLink($text('turgee_sign_in_url'), $text('turgee_sign_in_class')),
                 'student-pages'       => self::saveStudentPages(
@@ -582,6 +583,15 @@ final class SettingsPage
             : __('Lesson videos are hidden inside lessons in the app. They are kept, and come back when you switch this on.', 'turgor-exam-engine');
     }
 
+    private static function toggleLessonVideosBelowText(bool $enabled): string
+    {
+        LessonVideoDisplay::setBelowText($enabled);
+
+        return $enabled
+            ? __('Videos not placed in the lesson text now play below it, above the Mark Complete button.', 'turgor-exam-engine')
+            : __('Videos not placed in the lesson text now play above it again.', 'turgor-exam-engine');
+    }
+
     private static function renderLessonVideos(): void
     {
         echo '<section class="tg-tile tg-settings__card">';
@@ -594,6 +604,12 @@ final class SettingsPage
         self::toggleForm('lesson-videos-website', LessonVideoDisplay::onWebsite());
         echo '<h3>' . esc_html__('In the app', 'turgor-exam-engine') . '</h3>';
         self::toggleForm('lesson-videos-app', LessonVideoDisplay::inApp());
+        echo '<h3>' . esc_html__('Play below the lesson text', 'turgor-exam-engine') . '</h3>';
+        echo '<p class="description">' . esc_html__(
+            'For videos with no [turgee_video] tag in the lesson text: on, they play after the text, above the Mark Complete button; off, they play above the text. A video whose tag is in the text always plays at its tag. Website only. Off by default.',
+            'turgor-exam-engine'
+        ) . '</p>';
+        self::toggleForm('lesson-videos-below-text', LessonVideoDisplay::belowText());
         echo '</section>';
     }
 

@@ -575,7 +575,7 @@ final class PostTypes
                 continue;
             }
 
-            $result = register_post_type($name, $args);
+            $result = register_post_type($name, self::withoutRandom($args));
 
             if (! is_wp_error($result)) {
                 self::$registeredByUs[] = $name;
@@ -585,6 +585,29 @@ final class PostTypes
         if (self::$registeredByUs !== [] || self::$taxonomiesByUs !== []) {
             self::flushOnce(array_merge(self::$registeredByUs, self::$taxonomiesByUs));
         }
+    }
+
+    /**
+     * Keeps a type out of the /random/ address WordPress 7.2 adds.
+     *
+     * 7.2 sends /random/ to a random published post, and when `randomable` is
+     * not set it includes every publicly queryable type that has an archive -
+     * which is courses here, and LearnDash's course type when it is replayed
+     * from a snapshot. That is a new public address nobody chose, so it is
+     * switched off unless the arguments already say otherwise. Earlier
+     * versions store the extra argument on the post type object and use it
+     * for nothing.
+     *
+     * Applied where a type is registered rather than in defaults() or the
+     * snapshot, so a snapshot stays a record of what LearnDash registered and
+     * rehearse() replays exactly what register() does.
+     *
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private static function withoutRandom(array $args): array
+    {
+        return $args + ['randomable' => false];
     }
 
     /**
@@ -917,7 +940,7 @@ final class PostTypes
             }
 
             foreach ($snapshot as $name => $args) {
-                if (is_string($name) && is_array($args) && ! is_wp_error(register_post_type($name, $args))) {
+                if (is_string($name) && is_array($args) && ! is_wp_error(register_post_type($name, self::withoutRandom($args)))) {
                     $result['types']++;
                 }
             }

@@ -27,7 +27,35 @@ final class Kses
     /** $html with everything not on the allowlist removed. */
     public static function html(string $html): string
     {
-        return wp_kses($html, self::allowed());
+        // WordPress 7.2 rebuilds wp_kses() on the HTML API, and the new
+        // parser stops at a <noscript>: everything from it to the end of the
+        // string is dropped, closing tags included. The quiz player ends in
+        // a <noscript> notice, so on 7.2 it lost the notice and its own
+        // closing </div>, leaving the rest of the page inside it. Each
+        // <noscript> is therefore taken out, its contents filtered on their
+        // own, and put back; the markup around it is filtered as separate
+        // pieces, which both parsers accept because neither closes a tag it
+        // did not see open. 6.7 gives the same result as before.
+        // https://make.wordpress.org/core/2026/10/07/progress-report-wp_kses/
+        $parts = preg_split('#(<noscript\b[^>]*>.*?</noscript>)#is', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+
+        if ($parts === false || count($parts) === 1) {
+            return wp_kses($html, self::allowed());
+        }
+
+        $out = '';
+
+        foreach ($parts as $i => $part) {
+            if ($i % 2 === 0) {
+                $out .= wp_kses($part, self::allowed());
+                continue;
+            }
+
+            $inner = (string) preg_replace('#^<noscript\b[^>]*>|</noscript>$#i', '', $part);
+            $out  .= '<noscript>' . wp_kses($inner, self::allowed()) . '</noscript>';
+        }
+
+        return $out;
     }
 
     /** @var array<string, array<string, bool>>|null */

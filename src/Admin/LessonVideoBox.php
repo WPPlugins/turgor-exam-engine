@@ -98,7 +98,7 @@ final class LessonVideoBox
         echo '<input type="hidden" name="turgee_video_present" value="1">';
 
         echo '<p class="description">' . esc_html__(
-            'One row per video. Put a video\'s tag in the lesson text where it should play - next to its subtopic\'s heading, say. A video whose tag is not in the text plays above the lesson. To remove a video, empty its Video field.',
+            'One row per video. Put a video\'s tag in the lesson text where it should play - next to its subtopic\'s heading, say. A video whose tag is not in the text plays above the lesson, or below it if Settings > Videos inside lessons says so. To remove a video, empty its Video field.',
             'turgor-exam-engine'
         ) . '</p>';
 

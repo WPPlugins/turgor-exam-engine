@@ -264,7 +264,9 @@ final class LessonPage
         // way out, the filtered $appended included.
         // Each video plays where its [turgee_video n="2"] tag is in the
         // text (LessonVideoTag, run by do_shortcode before this filter);
-        // any video with no tag goes ABOVE the lesson. Only past the lock
+        // any video with no tag goes ABOVE the lesson text, or BELOW it when
+        // Settings > Videos inside lessons says so - still above the
+        // contents and Previous / Mark Complete / Next. Only past the lock
         // above - a URL may be signed for whoever is reading.
         $placed = LessonVideoTag::placed($stepId);
         $player = '';
@@ -281,10 +283,13 @@ final class LessonPage
         // One wrapper the plugin owns, so step-chrome.css can hold the lesson
         // to a readable width under full-width and page-builder templates,
         // which otherwise run the text and the video edge to edge.
+        $below = $player !== '' && LessonVideoDisplay::belowText();
+
         return '<div class="tg-lesson">'
             . Kses::html($above)
-            . $player
+            . ($below ? '' : $player)
             . self::protect($content, $userId)
+            . ($below ? $player : '')
             . Kses::html(
                 StepContents::html($stepId, $courseId, $userId)
                 . AssignmentForm::html($stepId, $userId)

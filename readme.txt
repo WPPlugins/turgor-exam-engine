@@ -1,22 +1,24 @@
-=== Turgor Exam Engine ===
+=== Turgor Exam Engine – Mock Tests, Online Exams & Quiz LMS ===
 Contributors: turgorlabs
-Tags: lms, quiz, exam, mock test, online courses
+Tags: exam, mock test, quiz, online exam, lms
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Mock tests and courses for WordPress: negative marking, timed papers in sections, random questions, live test windows and question analysis.
+Run real computer-based mock tests on WordPress: timed sections, negative marking, question banks, live tests and per-question analysis.
 
 == Description ==
 
-Turgor Exam Engine is a full LMS for WordPress, built around competitive-exam style tests. Run mock tests with negative marking, timed papers in sections and numeric-range answers, and build the courses that lead up to them, all on your own WordPress site and database - not a hosted service.
+**Turgor Exam Engine turns WordPress into a computer-based test (CBT) platform.** Students get a real exam: a paper split into timed sections, a question palette, negative marking and answers that can be marked within a numeric range. You get the analysis to see which questions they got wrong, and the courses that lead up to the test - all on your own WordPress site and database, not a hosted service.
+
+Most WordPress LMS plugins treat a quiz as the last step of a lesson. Turgor is built the other way round: the exam comes first, and the courses are built around it.
 
 [youtube https://youtu.be/yb5U5vdabQY]
 
-Made for coaching institutes, test-series sellers and teachers preparing students for exams like SSC, IBPS, JEE, NEET, GATE and CSIR NET.
+Made for exam-prep sites, test-series sellers, training companies and teachers - for certification, licensing, entrance and recruitment exams such as nursing and medical licensing, IT certifications, project management, language tests, GATE, JEE, NEET, SSC, IBPS and CSIR NET.
 
 **Exam engine**
 
@@ -103,6 +105,10 @@ https://turgorlabs.com/documentation/complete-guide/
 
 All published courses are also listed at `/courses/` on a new site.
 
+= Why do the shortcodes start with "turgee_"? =
+
+It is the plugin's own prefix, chosen so its shortcodes, blocks and settings never clash with another plugin's - `[quiz]` or `[courses]` are names many plugins want. It is not a typo for "turgor", and it will not change: renaming it would break every page that already uses the shortcodes.
+
 = How do I add videos to a lesson? =
 
 Use the **Lesson videos** box on the lesson or topic editor. Each video has an address (choose an MP4 from the media library), an optional title and poster image, and optional chapters, one per line, such as `1:54 Exam summary`.
@@ -157,6 +163,11 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 7. A student's profile: scores, recent quizzes and activity.
 
 == Changelog ==
+
+= 1.2.0 =
+* Fix: ready for WordPress 7.2. Quizzes no longer lose their closing markup through 7.2's new HTML filter, and courses stay out of 7.2's /random/ address. Nothing changes on earlier versions.
+* New: Settings > Videos inside lessons can play a video with no [turgee_video] tag below the lesson text instead of above it. Off by default.
+* New: [turgee_courses] passes its options to Turgor Exam Engine Pro, whose product cards take ids, limit, columns and type. The shortcode list on the plugin's front page names them while Pro is active.
 
 = 1.1.0 =
 * New: filters for add-ons that show a lesson another way, such as in a second language: turgee_lesson_body and turgee_lesson_above_body_html on the lesson page (asked only after the lock lets the reader in), and an optional lang on the app's lesson route, passed to turgee_lesson_app_source and turgee_lesson_app_detail. On their own they change nothing.
@@ -429,6 +440,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 1.2.0 =
+Keeps quizzes working on WordPress 7.2 - install before updating WordPress. Adds an option to play lesson videos below the text. No database changes.
 
 = 1.1.0 =
 Adds filters an add-on can use to show lessons in a second language. Lessons look the same as before. No database changes.

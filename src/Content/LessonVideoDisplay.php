@@ -35,6 +35,7 @@ final class LessonVideoDisplay
 {
     public const WEBSITE_OPTION = 'turgee_lesson_videos_website';
     public const APP_OPTION     = 'turgee_lesson_videos_app';
+    public const BELOW_TEXT_OPTION = 'turgee_lesson_videos_below_text';
 
     public static function onWebsite(): bool
     {
@@ -42,6 +43,28 @@ final class LessonVideoDisplay
             'turgee_lesson_videos_website',
             get_option(self::WEBSITE_OPTION, 'yes') !== 'no'
         );
+    }
+
+    /**
+     * Where a video with no [turgee_video] tag in the text plays on the
+     * website: above the lesson text (the default, false) or below it,
+     * just before the lesson's contents and Previous / Mark Complete /
+     * Next. A video placed by a tag stays at its tag either way.
+     *
+     * Website only: the app draws untagged videos itself, from `video` /
+     * `videos` in GET lessons/{id}.
+     */
+    public static function belowText(): bool
+    {
+        return (bool) apply_filters(
+            'turgee_lesson_videos_below_text',
+            get_option(self::BELOW_TEXT_OPTION, 'no') === 'yes'
+        );
+    }
+
+    public static function setBelowText(bool $below): void
+    {
+        update_option(self::BELOW_TEXT_OPTION, $below ? 'yes' : 'no', true);
     }
 
     public static function inApp(): bool

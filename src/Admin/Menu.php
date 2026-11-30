@@ -626,6 +626,17 @@ final class Menu
             ['[turgee_if_logged_out]...[/turgee_if_logged_out]', __('Shows what is inside only to signed-out visitors.', 'turgor-exam-engine')],
         ];
 
+        // Pro's product cards, listed only while Pro answers them, so the
+        // list stays true for a site without Pro.
+        $proCards = shortcode_exists('turgee_product');
+
+        if ($proCards) {
+            $codes[0] = ['[turgee_courses type="paid" limit="3" columns="3"]', __('Your courses as product cards, with price, savings and an Add to cart button (Turgor Exam Engine Pro). Options: ids (in that order), limit, columns (1-4), type (all, paid, free).', 'turgor-exam-engine')];
+            array_splice($codes, 1, 0, [
+                ['[turgee_product id="12"]', __('One product\'s card (Turgor Exam Engine Pro). Each product\'s own shortcode is under Turgor Exam Engine > Products.', 'turgor-exam-engine')],
+            ]);
+        }
+
         echo '<h2 class="tg-admin__section">' . esc_html__('Show it on your site', 'turgor-exam-engine') . '</h2>';
         $archive = get_post_type_archive_link(Types::course());
 
@@ -654,6 +665,13 @@ final class Menu
         }
 
         echo '</tbody></table>';
+
+        if ($proCards) {
+            echo '<p>' . esc_html__(
+                'In the block editor, the Product cards block shows the same cards; in Elementor, the Product cards (Turgor) widget does.',
+                'turgor-exam-engine'
+            ) . '</p>';
+        }
     }
 
     /**
