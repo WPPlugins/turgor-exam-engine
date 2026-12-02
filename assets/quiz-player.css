@@ -1064,6 +1064,35 @@ a.tg-quiz__button--next-step:focus-visible {
 	margin-top: 0.75em;
 }
 
+/* A sectioned paper: one labelled row of buttons per section. */
+.tg-quiz__palette-grid--sections {
+	flex-direction: column;
+	gap: 0.75em;
+}
+
+.tg-quiz__pal-group {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35em;
+}
+
+.tg-quiz__pal-label {
+	font-size: 0.82em;
+	font-weight: 600;
+	opacity: 0.8;
+}
+
+.tg-quiz__pal-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4em;
+}
+
+.tg-quiz__result .tg-quiz__sections {
+	margin: 1.25em 0;
+	text-align: start;
+}
+
 .tg-quiz__pal {
 	position: relative;
 	box-sizing: border-box;

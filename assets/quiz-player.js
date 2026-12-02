@@ -851,7 +851,38 @@
 
 		box.appendChild(summary);
 
+		// On a sectioned paper the buttons are grouped under each section's
+		// name, so a student can see the shape of the paper and how far through
+		// each part they are. The numbering still runs across the whole paper.
+		var titles = this.sectionTitles();
+		var target = grid;
+		var shown = null;
+
+		if (titles) {
+			grid.classList.add('tg-quiz__palette-grid--sections');
+		}
+
 		all.forEach(function (question, index) {
+			if (titles && question.section_id !== shown) {
+				shown = question.section_id;
+
+				var group = el('div', 'tg-quiz__pal-group');
+
+				group.setAttribute('role', 'group');
+
+				if (titles[shown]) {
+					var label = el('span', 'tg-quiz__pal-label', titles[shown]);
+
+					label.id = 'tg-pal-' + shown + '-' + index;
+					group.setAttribute('aria-labelledby', label.id);
+					group.appendChild(label);
+				}
+
+				target = el('div', 'tg-quiz__pal-row');
+				group.appendChild(target);
+				grid.appendChild(group);
+			}
+
 			var button = el('button', 'tg-quiz__pal', index + 1);
 
 			button.type = 'button';
@@ -866,7 +897,7 @@
 				self.jumpTo(index, perPage);
 			});
 
-			grid.appendChild(button);
+			target.appendChild(button);
 		});
 
 		box.appendChild(grid);
@@ -2095,6 +2126,17 @@
 
 		box.appendChild(counts);
 
+		// Score by section, as the server totalled it on submit. Shown here,
+		// not only on the review, because the review can be withheld and is
+		// one click further than most students go.
+		var bySection = this.sectionScores((this.result.sections || []).map(function (s) {
+			return { title: s.title, got: s.score, max: s.max_score };
+		}));
+
+		if (bySection) {
+			box.appendChild(bySection);
+		}
+
 		if (Number(this.result.pending) > 0) {
 			box.appendChild(el('p', 'tg-quiz__pending', (this.result.pending === 1 ? this.text.awaitingNoteOne : format(this.text.awaitingNote, [this.result.pending]))));
 		}
@@ -2267,18 +2309,32 @@
 			totals[id].max += Number(q.points) || 0;
 		});
 
+		return this.sectionScores(paper.sections.map(function (section) {
+			var t = totals[section.id] || { got: 0, max: 0 };
+
+			return { title: section.title, got: t.got, max: t.max };
+		}));
+	};
+
+	/**
+	 * A "Score by section" block from rows of {title, got, max}, or null when
+	 * fewer than two sections have marks - one row would only repeat the total.
+	 */
+	Player.prototype.sectionScores = function (rows) {
+		rows = (rows || []).filter(function (t) {
+			return Number(t.max) > 0;
+		});
+
+		if (rows.length < 2) {
+			return null;
+		}
+
 		var box = el('div', 'tg-quiz__sections');
 		var list = el('ul', 'tg-quiz__sections-list');
 
 		box.appendChild(el('h3', 'tg-quiz__sections-title', this.text.bySection));
 
-		paper.sections.forEach(function (section) {
-			var t = totals[section.id];
-
-			if (!t || t.max <= 0) {
-				return;
-			}
-
+		rows.forEach(function (t) {
 			var pct = Math.max(0, Math.min(100, Math.round(t.got / t.max * 100)));
 			var row = el('li', 'tg-quiz__section-row');
 			var bar = el('span', 'tg-quiz__section-bar');
@@ -2287,7 +2343,7 @@
 			fill.style.width = pct + '%';
 			bar.appendChild(fill);
 
-			row.appendChild(el('span', 'tg-quiz__section-name', section.title));
+			row.appendChild(el('span', 'tg-quiz__section-name', t.title));
 			row.appendChild(bar);
 			row.appendChild(el('span', 'tg-quiz__section-score',
 				plainNumber(t.got) + ' / ' + plainNumber(t.max) + ' (' + pct + '%)'));

@@ -728,7 +728,86 @@ final class QuizAttempt
             'pending'        => (int) ($attempt->not_evaluated_count ?? 0),
             'passed'         => self::passed($attempt),
             'already_graded' => $alreadyGraded,
+
+            // Score by section, for the result screen. Totals only - no
+            // per-question marks - so it gives away nothing ReviewPolicy
+            // withholds. Empty for a paper with fewer than two sections.
+            'sections'       => self::sectionScores($attempt),
         ];
+    }
+
+    /**
+     * What the student scored in each section of this attempt's paper.
+     *
+     * Built from the same question list and points the grader used
+     * (paperAndPoints()), and from the marks it wrote (points_awarded), so the
+     * sections always add up to the overall score.
+     *
+     * @return list<array{id:int, title:string, score:float, max_score:float}>
+     */
+    private static function sectionScores(object $attempt): array
+    {
+        global $wpdb;
+
+        $quizId   = (int) $attempt->quiz_id;
+        $sections = QuizStructure::sections($quizId);
+
+        if (count($sections) < 2) {
+            return [];
+        }
+
+        [$ids, $points] = self::paperAndPoints($attempt);
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $placed = AttemptPaper::has($attempt) ? null : QuizStructure::questionSections($quizId);
+
+        $awarded = [];
+
+        foreach ((array) $wpdb->get_results($wpdb->prepare(
+            'SELECT question_id, points_awarded FROM %i WHERE attempt_id = %d',
+            Tables::attemptAnswers(),
+            (int) $attempt->id
+        )) as $row) {
+            $awarded[(int) $row->question_id] = $row->points_awarded === null ? 0.0 : (float) $row->points_awarded;
+        }
+
+        $totals = [];
+
+        foreach ($ids as $questionId) {
+            $sectionId = $placed === null
+                ? AttemptPaper::sectionOf($attempt, $questionId)
+                : ($placed[$questionId] ?? null);
+
+            if ($sectionId === null) {
+                continue;
+            }
+
+            $totals[$sectionId] ??= ['score' => 0.0, 'max' => 0.0];
+            $totals[$sectionId]['score'] += $awarded[$questionId] ?? 0.0;
+            $totals[$sectionId]['max']   += (float) ($points[$questionId]['award'] ?? 0.0);
+        }
+
+        $rows = [];
+
+        foreach ($sections as $section) {
+            $total = $totals[$section['id']] ?? null;
+
+            if ($total === null || $total['max'] <= 0.0) {
+                continue;
+            }
+
+            $rows[] = [
+                'id'        => $section['id'],
+                'title'     => $section['title'],
+                'score'     => round($total['score'], 2),
+                'max_score' => round($total['max'], 2),
+            ];
+        }
+
+        return count($rows) < 2 ? [] : $rows;
     }
 
     /**

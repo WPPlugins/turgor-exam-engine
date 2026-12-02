@@ -4,7 +4,7 @@ Tags: exam, mock test, quiz, online exam, lms
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -155,14 +155,20 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 == Screenshots ==
 
 1. The quiz player: sections, timer and question palette.
-2. Negative marking in the question editor.
+2. The quiz player on a phone, with the question palette grouped by section.
 3. Question analysis: right, wrong and blank counts per question, hardest first.
-4. The drag-and-drop course outline.
-5. Random questions and live-test open and close times.
+4. Question Studio: every question in one place, edited with a live preview.
+5. Negative marking in the question editor.
 6. Reading passages and typeset formulae.
-7. A student's profile: scores, recent quizzes and activity.
+7. Random questions and live-test open and close times.
+8. A student's profile: scores, recent quizzes and activity.
+9. The drag-and-drop course outline.
 
 == Changelog ==
+
+= 1.2.1 =
+* New: the result screen shows the score for each section straight after submitting, with a bar per section, on any quiz with two or more sections. It used to appear only inside Review answers.
+* Changed: on a sectioned quiz, the question palette groups the question buttons under each section's name, so students can see the shape of the paper. Numbering still runs across the whole paper; unsectioned quizzes look as before.
 
 = 1.2.0 =
 * Fix: ready for WordPress 7.2. Quizzes no longer lose their closing markup through 7.2's new HTML filter, and courses stay out of 7.2's /random/ address. Nothing changes on earlier versions.
@@ -440,6 +446,9 @@ No. Turgor Exam Engine makes no requests to outside servers. A lesson video play
 * Initial release: course builder, quiz engine, access & enrollment, and LearnDash migration.
 
 == Upgrade Notice ==
+
+= 1.2.1 =
+Sectioned quizzes show a score for each section on the result screen, and group the question palette by section. No database changes.
 
 = 1.2.0 =
 Keeps quizzes working on WordPress 7.2 - install before updating WordPress. Adds an option to play lesson videos below the text. No database changes.
